@@ -1,0 +1,171 @@
+package views
+
+import "tetra/internal/auth"
+
+templ Base(title string) {
+	<!DOCTYPE html>
+	<html lang="ar" dir="rtl" data-tz="Asia/Riyadh">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ title } · نداءات كدانة</title>
+			<meta name="htmx-config" content={ `{"historyCacheSize":0,"historyRestoreAsHxRequest":false,"reportValidityOfForms":true,"selfRequestsOnly":true,"defaultSwapStyle":"outerHTML","responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true},{"code":"...","swap":true}]}` }/>
+			<link rel="icon" href={ Asset("img/kidana.svg") } type="image/svg+xml"/>
+			<link rel="preload" href="/static/fonts/plex-arabic-400.woff2" as="font" type="font/woff2" crossorigin/>
+			<link rel="preload" href="/static/fonts/readex-arabic.woff2" as="font" type="font/woff2" crossorigin/>
+			<link rel="stylesheet" href={ Asset("css/app.css") }/>
+			<script>try{var t=localStorage.getItem("tetra.theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+			<script src={ Asset("vendor/htmx.min.js") }></script>
+			<script src={ Asset("vendor/sse.min.js") }></script>
+			<script src={ Asset("js/app.js") } defer></script>
+			<script src={ Asset("vendor/alpine.min.js") } defer></script>
+		</head>
+		<body class="text-ink antialiased" hx-ext="sse">
+			{ children... }
+			@Toasts()
+		</body>
+	</html>
+}
+
+// AppShell wraps every signed-in page with the command strip.
+templ AppShell(title string, s auth.Session, active string) {
+	@Base(title) {
+		<div class="flex h-dvh flex-col">
+			@Header(s, active)
+			<div class="flex min-h-0 flex-1 flex-col overflow-y-auto scroll-thin">
+				{ children... }
+			</div>
+		</div>
+	}
+}
+
+templ Header(s auth.Session, active string) {
+	<header class="strip no-print relative z-30 flex h-12 shrink-0 items-center gap-3 px-3" x-data>
+		<a href="/" class="flex shrink-0 items-center gap-3" aria-label="الرئيسية">
+			<img src={ Asset("img/kidana.svg") } alt="كدانة" class="h-6 w-auto brightness-0 invert"/>
+			<span class="hidden h-5 w-px bg-white/15 2xl:block"></span>
+			<span class="hidden font-sign font-semibold 2xl:inline">نداءات العمليات</span>
+		</a>
+		<nav class="flex items-center gap-1">
+			@navLink("/", "النداءات", active == "console")
+			if s.IsAdmin() {
+				@navLink("/admin/users", "الإدارة", active == "admin")
+			}
+		</nav>
+		<div class="ms-auto flex items-center gap-2.5">
+			<div class="hidden items-center gap-3 pe-1 lg:flex" title="توقيت العمليات (الرياض)">
+				<span class="num font-sign text-[1.3rem] font-semibold leading-none" x-text="$store.clock.time">--:--:--</span>
+				<span class="flex flex-col gap-px leading-none">
+					<span class="num text-[0.7rem] text-strip-mute" x-text="$store.clock.date"></span>
+					<span class="text-[0.7rem] font-bold text-gold-bright" x-show="$store.clock.shift" x-text="'الوردية ' + $store.clock.shift"></span>
+				</span>
+			</div>
+			@actingFor(s)
+			@ParkSlots()
+			<button type="button" class="strip-ctl w-[2.125rem] justify-center px-0" @click="$store.theme.toggle()" :aria-label="$store.theme.dark ? 'الوضع الفاتح' : 'الوضع الداكن'" :title="$store.theme.dark ? 'الوضع الفاتح' : 'الوضع الداكن'">
+				<span x-show="!$store.theme.dark">@IconMoon()</span>
+				<span x-show="$store.theme.dark" x-cloak>@IconSun()</span>
+			</button>
+			<details class="relative">
+				<summary class="strip-ctl list-none">
+					<span class="grid size-6 place-items-center rounded-full bg-gold-bright font-sign text-xs text-strip">{ initial(s.User.DisplayName) }</span>
+					<span class="hidden max-w-36 truncate xl:inline">{ s.User.DisplayName }</span>
+				</summary>
+				<div class="pop absolute end-0 top-10 w-56 p-1 text-ink">
+					<div class="px-3 py-2 text-sm text-ink-3">
+						<span class="num">{ s.User.Username }</span>
+						if s.IsAdmin() {
+							· مشرف
+						}
+					</div>
+					<a href="/account/password" class="btn btn-ghost w-full justify-start">تغيير كلمة المرور</a>
+					<form method="post" action="/logout">
+						<button class="btn btn-ghost w-full justify-start text-alarm">@IconLogout() تسجيل الخروج</button>
+					</form>
+				</div>
+			</details>
+		</div>
+	</header>
+}
+
+// actingFor: who the next call is logged for. Writer is always the signed-in user.
+templ actingFor(s auth.Session) {
+	{{ others := s.ActingFor.ID != s.User.ID }}
+	<label
+		class={ "strip-ctl gap-2 pe-1.5", templ.KV("!border-gold-bright", others) }
+		title="الضابط الذي يُسجَّل النداء باسمه. اسمك يُسجَّل دائماً ككاتب."
+	>
+		<span class="hidden text-[0.8rem] font-medium text-strip-mute xl:inline">أعمل باسم</span>
+		<select
+			name="officer_id"
+			class="h-7 max-w-44 rounded-md bg-strip px-1.5 font-sign text-[0.88rem] font-semibold text-strip-ink [color-scheme:dark] focus:outline-none"
+			hx-post="/acting-for"
+			hx-trigger="change"
+			hx-swap="none"
+			@change="$dispatch('acting-changed', { id: Number($el.value) }); $el.closest('label').classList.toggle('!border-gold-bright', Number($el.value) !== $el.dataset.self * 1)"
+			data-self={ Itoa(s.User.ID) }
+		>
+			for _, o := range Officers(ctx) {
+				<option value={ Itoa(o.ID) } selected?={ o.ID == s.ActingFor.ID }>
+					{ o.DisplayName }
+					if o.ID == s.User.ID {
+						(أنا)
+					}
+				</option>
+			}
+		</select>
+	</label>
+}
+
+templ navLink(href, label string, on bool) {
+	<a
+		href={ templ.SafeURL(href) }
+		class={ "flex h-8 items-center rounded-md px-3 text-[0.88rem] font-semibold transition-colors", templ.KV("bg-white/12 text-white shadow-[inset_0_-2px_0_var(--gold-bright)]", on), templ.KV("text-strip-mute hover:bg-white/6 hover:text-white", !on) }
+		if on {
+			aria-current="page"
+		}
+	>{ label }</a>
+}
+
+templ ParkSlots() {
+	<div class="hidden items-center gap-1.5 xl:flex" role="group" aria-label="النداءات المعلّقة">
+		<template x-for="(slot, i) in $store.park.slots" :key="i">
+			<button
+				type="button"
+				class="cassette"
+				:data-full="!!slot"
+				:disabled="!slot"
+				@click="$store.park.restore(i)"
+				:title="slot ? 'اضغط لاستكمال النداء المعلّق' : 'خانة تعليق فارغة'"
+			>
+				@IconPause()
+				<span class="truncate" x-text="slot ? $store.park.label(slot) : 'تعليق فارغ'"></span>
+			</button>
+		</template>
+	</div>
+}
+
+templ Toasts() {
+	<div class="no-print pointer-events-none fixed inset-x-0 bottom-36 z-50 flex flex-col-reverse items-center gap-2 px-4" x-data aria-live="polite">
+		<template x-for="t in $store.toasts.items" :key="t.id">
+			<div
+				class="pop animate-pop pointer-events-auto flex w-full max-w-md items-center gap-2.5 border-s-[5px] px-3.5 py-2.5 text-[0.92rem] font-semibold"
+				:class="{ 'border-s-ok': t.level === 'ok', 'border-s-alarm': t.level === 'error', 'border-s-warn': t.level === 'warn', 'border-s-mina': t.level === 'info' }"
+			>
+				<span class="grid size-6 shrink-0 place-items-center rounded-full text-white" :class="{ 'bg-ok': t.level === 'ok', 'bg-alarm': t.level === 'error', 'bg-warn': t.level === 'warn', 'bg-mina': t.level === 'info' }">
+					<span x-show="t.level === 'ok'">@IconCheck()</span>
+					<span x-show="t.level !== 'ok'" class="font-sign text-sm font-bold">!</span>
+				</span>
+				<span class="flex-1" x-text="t.msg"></span>
+				<button type="button" class="text-ink-3 hover:text-ink" @click="$store.toasts.dismiss(t.id)" aria-label="إغلاق">@IconX()</button>
+			</div>
+		</template>
+	</div>
+}
+
+func initial(name string) string {
+	for _, r := range name {
+		return string(r)
+	}
+	return "؟"
+}

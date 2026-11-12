@@ -1,0 +1,80 @@
+package views
+
+import "tetra/internal/auth"
+
+templ Login(username, errMsg string) {
+	@Base("تسجيل الدخول") {
+		<main class="grid min-h-dvh lg:grid-cols-[1fr_minmax(24rem,0.75fr)]">
+			<section class="relative hidden items-center justify-center overflow-hidden bg-strip p-12 lg:flex">
+				<div class="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-gold"></div>
+				<div class="sign-panel w-full max-w-[28rem] px-8 pb-7 pt-8">
+					<div class="flex items-center justify-between gap-6 border-b-2 border-white/85 pb-6">
+						<div>
+							<p class="text-sm font-semibold text-white/75">شركة كدانة</p>
+							<p class="font-sign text-[1.9rem] font-bold leading-tight">عمليات كدانة</p>
+						</div>
+						<img src={ Asset("img/kidana.svg") } alt="" class="h-12 w-auto brightness-0 invert"/>
+					</div>
+					<ul class="mt-5 flex flex-col gap-3 font-sign text-[1.35rem] font-semibold">
+						@signRow("منى", "bg-mina")
+						@signRow("مزدلفة", "bg-muzdalifa")
+						@signRow("عرفات", "bg-arafat")
+					</ul>
+				</div>
+				<p class="absolute bottom-6 start-12 text-sm text-strip-mute">نظام نداءات العمليات · الشبكة اللاسلكية</p>
+			</section>
+			<section class="flex items-center justify-center p-6">
+				<div class="w-full max-w-[24rem]">
+					<img src={ Asset("img/kidana.svg") } alt="كدانة" class="mb-8 h-10 w-auto lg:hidden dark:brightness-0 dark:invert"/>
+					<h1 class="font-sign text-[1.6rem] font-bold">تسجيل الدخول</h1>
+					<p class="mt-1 text-ink-3">ادخل باسم المستخدم الخاص بك</p>
+					<form method="post" action="/login" class="mt-8 flex flex-col gap-5">
+						<div>
+							<label class="label" for="u">اسم المستخدم</label>
+							<input id="u" name="username" class="field h-11 text-[1.05rem]" value={ username } autocomplete="username" required autofocus dir="ltr"/>
+						</div>
+						<div>
+							<label class="label" for="p">كلمة المرور</label>
+							<input id="p" name="password" type="password" class="field h-11 text-[1.05rem]" autocomplete="current-password" required dir="ltr"/>
+						</div>
+						@FieldError(errMsg)
+						<button class="btn btn-primary btn-lg mt-1 w-full">دخول</button>
+					</form>
+					<p class="mt-6 text-sm text-ink-3">نسيت كلمة المرور؟ اطلبها من مشرف النظام.</p>
+				</div>
+			</section>
+		</main>
+	}
+}
+
+templ signRow(place, bg string) {
+	<li class="flex items-center gap-4">
+		<span class={ "size-3 shrink-0 rounded-full ring-2 ring-white", bg }></span>
+		<span class="flex-1">{ place }</span>
+		<svg class="h-7 w-10 shrink-0" viewBox="0 0 48 36" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M44 18H6M18 5 5 18l13 13"/></svg>
+	</li>
+}
+
+templ ChangePassword(s auth.Session, errMsg string, forced bool) {
+	@AppShell("كلمة المرور", s, "") {
+		<main class="grid flex-1 place-items-center p-4">
+			<form method="post" action="/account/password" class="pop flex w-full max-w-[26rem] flex-col gap-5 p-7">
+				<h1 class="font-sign text-2xl font-semibold">تغيير كلمة المرور</h1>
+				if forced {
+					<p class="rounded-[var(--radius-field)] bg-warn-soft px-4 py-3 font-semibold text-warn">اختر كلمة مرور جديدة خاصة بك قبل البدء.</p>
+				}
+				<div>
+					<label class="label" for="cur">كلمة المرور الحالية</label>
+					<input id="cur" name="current" type="password" class="field" autocomplete="current-password" required dir="ltr"/>
+				</div>
+				<div>
+					<label class="label" for="new">كلمة المرور الجديدة</label>
+					<input id="new" name="new" type="password" class="field" autocomplete="new-password" minlength="8" required dir="ltr"/>
+					<p class="hint mt-1">٨ أحرف على الأقل</p>
+				</div>
+				@FieldError(errMsg)
+				<button class="btn btn-primary btn-lg">حفظ كلمة المرور</button>
+			</form>
+		</main>
+	}
+}

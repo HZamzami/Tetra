@@ -1,0 +1,434 @@
+package views
+
+// CallForm is swapped as a whole (outerHTML) after every save / load.
+// Layout = radio room: incident line · units strip · transcript · status bar (+ context ≥1600).
+templ CallForm(vm FormVM) {
+	<form
+		id="call-form"
+		class="relative flex h-full min-h-0"
+		x-data="callForm"
+		data-state={ JSON(vm.State) }
+		if vm.IsNew() {
+			hx-post="/calls"
+		} else {
+			hx-put={ CallURL(vm.State.ID, "") }
+		}
+		hx-target="this"
+		hx-swap="outerHTML"
+		hx-disabled-elt="find .js-save"
+		@keydown.ctrl.s.prevent="$el.requestSubmit()"
+		@keydown.ctrl.enter.prevent="$el.requestSubmit()"
+		@keydown.alt.4.prevent="pickRisk(0)"
+		@keydown.alt.5.prevent="pickRisk(1)"
+		@keydown.alt.6.prevent="pickRisk(2)"
+		@keydown.alt.7.prevent="pickRisk(3)"
+		@picked="advance($event)"
+		@keydown.ctrl.p.prevent="park()"
+		@keydown.alt.1.prevent="setLocation('منى')"
+		@keydown.alt.2.prevent="setLocation('مزدلفة')"
+		@keydown.alt.3.prevent="setLocation('عرفات')"
+	>
+		<input type="hidden" name="payload" :value="payloadJSON()"/>
+		<div class="flex min-w-0 flex-1 flex-col">
+			@incidentLine(vm)
+			@unitsStrip()
+			@transcript(vm)
+			@statusBar(vm)
+		</div>
+		@contextColumn(vm)
+	</form>
+}
+
+templ incidentLine(vm FormVM) {
+	<section class="incident px-6 pb-4 pt-5" aria-label="بيانات النداء">
+		<div class="risk-bar" :style="'background:' + riskColor(s.level)"></div>
+		<div x-show="draftOffer && isBlank()" x-cloak class="mb-2 flex items-center gap-2 rounded-[var(--radius-field)] bg-warn-soft px-3 py-1.5 text-[0.85rem] font-semibold">
+			<span class="flex-1">يوجد نداء لم يُحفظ من قبل. استكماله؟</span>
+			<button type="button" class="btn btn-sm" @click="restoreDraft()">استكمال</button>
+			<button type="button" class="btn btn-sm btn-ghost" @click="discardDraft()">تجاهل</button>
+		</div>
+		<!-- row 1: who → whom · what -->
+		<div class="flex flex-wrap items-center gap-2.5">
+			if vm.IsNew() {
+				<span class="flex h-[2.125rem] shrink-0 items-center gap-1.5 rounded-[var(--radius-field)] bg-surface-3 px-2.5 font-sign text-[0.9rem] font-semibold"><span class="size-2 rounded-full bg-gold"></span>نداء جديد</span>
+			} else {
+				<span class="flex h-[2.125rem] shrink-0 items-center gap-1.5 rounded-[var(--radius-field)] bg-strip px-2.5 font-sign text-[0.9rem] font-semibold text-strip-ink">
+					<span class={ "size-2 rounded-full", templ.KV("bg-ok", vm.Call.Status == StatusOpen), templ.KV("bg-strip-mute", vm.Call.Status != StatusOpen) }></span>
+					<span class="num">#{ Itoa(vm.State.ID) }</span>
+				</span>
+			}
+			<div class="shrink-0" data-flow="caller" :class="s.callerCode ? 'min-w-[9rem] max-w-[18rem]' : 'w-[14rem]'">
+				@Picker("contacts", "s.callerCode", "المتصل: رمز أو اسم")
+			</div>
+			<span class="arrow-sep" aria-label="إلى">←</span>
+			<template x-for="(r, i) in s.requested" :key="i">
+				<div class="relative shrink-0" data-flow="req" :class="(r ? 'min-w-[5.5rem] max-w-[15rem]' : 'w-[12rem]') + (s.requested.length > 1 ? ' compact-token' : '')" :title="r ? (contact(r).n || r) : ''">
+					<div x-data="picker('contacts', 'المطلوب')" x-modelable="value" x-model="s.requested[i]">
+						@pickerBody()
+					</div>
+					<button type="button" class="absolute -top-2 -start-2 z-10 grid size-[1.1rem] place-items-center rounded-full bg-ink-2 text-[0.75rem] leading-none text-surface hover:bg-alarm" x-show="s.requested.length > 1" @click="s.requested.splice(i, 1)" aria-label="حذف هذا الطرف" title="حذف هذا الطرف">✕</button>
+				</div>
+			</template>
+			<button type="button" class="btn w-[2.125rem] shrink-0 border-dashed px-0" @click="s.requested.push('')" aria-label="إضافة طرف" title="إضافة طرف آخر">@IconPlus()</button>
+			<div class="min-w-[15rem] flex-1" data-flow="code" x-data="picker('codes', 'رمز الحالة أو وصفها… مثال 9.1')" x-modelable="value" x-model="s.caseCode">
+				@pickerBody()
+			</div>
+		</div>
+		<!-- row 2: where · how bad · meta -->
+		<div class="mt-3 flex flex-wrap items-center gap-2.5">
+			<div class="seg" role="group" aria-label="المشعر (Alt+1/2/3)">
+				for i, l := range Locations {
+					<button type="button" class={ "seg-opt", LocationTone(l) } data-loc={ l } :aria-pressed="s.location === $el.dataset.loc" @click="setLocation($el.dataset.loc)" title={ "Alt+" + Itoa(int64(i+1)) }><span class="dot"></span>{ l }<span class="kbd kbd-tip">{ "Alt+" + Itoa(int64(i+1)) }</span></button>
+				}
+			</div>
+			<div class="seg" data-flow="risk" role="group" aria-label="مستوى الخطورة (Alt+4..7)" x-show="risks().length" x-cloak>
+				<template x-for="r in risks()" :key="r">
+					<button type="button" class="seg-opt" :class="riskTone(r)" :aria-pressed="s.level === r" @click="s.level = r; focusLine()"><span class="dot"></span><span x-text="r"></span><span class="kbd kbd-tip" x-text="'Alt+' + (risks().indexOf(r) + 4)"></span></button>
+				</template>
+			</div>
+			<span class="text-[0.8rem] text-ink-3" x-show="s.caseCode && !risks().length" x-cloak>الخطورة: لا ينطبق</span>
+			<div class="ms-auto flex flex-wrap items-center gap-1.5">
+				<select id="f-channel" class="field w-[10.5rem]" x-model="s.channel" aria-label="القناة" title="القناة" aria-invalid={ vm.Invalid("channel") }>
+					<option value="">القناة…</option>
+					for _, c := range vm.Channels {
+						<option value={ c }>{ c }</option>
+					}
+				</select>
+				<select id="f-officer" class="field w-[9rem]" x-model.number="s.officerId" aria-label="ضابط المحطة" title="ضابط المحطة" aria-invalid={ vm.Invalid("officer") }>
+					for _, o := range vm.Officers {
+						<option value={ Itoa(o.ID) }>{ o.DisplayName }</option>
+					}
+				</select>
+				<label class="field flex w-auto items-center gap-1" title="تاريخ ووقت النداء (٢٤ ساعة)">
+					<input class="num w-[5.6rem] bg-transparent text-[0.88rem] font-semibold outline-hidden" inputmode="numeric" maxlength="10" placeholder="YYYY-MM-DD" x-model="s.date" @input="s.manual = true" @blur="s.date = normDate(s.date)" aria-label="التاريخ" aria-invalid={ vm.Invalid("date") }/>
+					<span class="h-4 w-px bg-line"></span>
+					<input class="num w-[4.3rem] bg-transparent text-[0.88rem] font-semibold outline-hidden" inputmode="numeric" maxlength="8" placeholder="HH:MM:SS" x-model="s.time" @input="s.manual = true" @blur="s.time = normTime(s.time)" aria-label="الوقت" aria-invalid={ vm.Invalid("time") }/>
+				</label>
+				<button type="button" class="btn btn-sm" x-show="s.manual" x-cloak @click="snapNow()" title="العودة للوقت الحالي">الآن</button>
+				<button type="button" class="btn w-[2.125rem] px-0 2xl:hidden" @click="ctxOpen = !ctxOpen" :aria-pressed="ctxOpen" title="تفاصيل المتصل والحالة">@IconUsers()</button>
+			</div>
+		</div>
+		<div class="flex flex-wrap gap-x-4 empty:hidden">
+			@FieldError(vm.Err("channel"))
+			@FieldError(vm.Err("officer"))
+			@FieldError(vm.Err("date"))
+			@FieldError(vm.Err("time"))
+			@FieldError(vm.Err("case_code"))
+			@FieldError(vm.Err("level"))
+		</div>
+	</section>
+}
+
+// unitsStrip: one row of CAD-style status chips. Click = next state, right-click = back.
+templ unitsStrip() {
+	<section class="flex min-h-[3.5rem] items-center gap-2.5 border-b border-line bg-surface-2 px-6 py-2.5" aria-label="الجهات المستجيبة">
+		<span class="shrink-0 font-sign text-[0.85rem] font-semibold text-ink-2">الجهات</span>
+		<span class="shrink-0 text-[0.8rem] text-ink-3" x-show="!s.stations.length">
+			<span x-show="!s.caseCode">تظهر بعد اختيار رمز الحالة</span>
+			<span x-show="s.caseCode" x-cloak>لا توجد جهات لهذا الرمز في { "" }<span x-text="s.location"></span></span>
+		</span>
+		<div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+			<template x-for="(st, i) in s.stations" :key="st.source + st.name">
+				<button
+					type="button"
+					class="unit"
+					:data-state="unitState(st)"
+					:data-peek="st.source === 'peek'"
+					@click="cycle(st, $el)"
+					@contextmenu.prevent="back(st, $el)"
+					:title="unitTitle(st)"
+				>
+					<span class="ring"></span>
+					<span x-text="st.name"></span>
+					<span class="-me-1 text-[0.75rem] opacity-60 hover:opacity-100" x-show="st.source === 'peek'" @click.stop="s.stations.splice(i, 1)" title="إزالة">✕</span>
+				</button>
+			</template>
+		</div>
+		<span class="num shrink-0 text-[0.78rem] text-ink-3" x-show="s.stations.length" x-text="unitSummary()"></span>
+		<div class="relative shrink-0" x-show="s.caseCode" @click.outside="peekOpen = false">
+			<button type="button" class="btn btn-sm" @click="peekOpen = !peekOpen" :aria-expanded="peekOpen" title="إضافة جهات من رمز آخر عند تطور الحالة">@IconPlus() رمز آخر</button>
+			<div x-show="peekOpen" x-cloak class="pop animate-pop absolute end-0 top-full z-40 mt-1.5 flex w-[22rem] items-center gap-1.5 p-2">
+				<div class="min-w-0 flex-1" x-data="picker('codes', 'رمز آخر…')" x-modelable="value" x-model="peekCode">
+					@pickerBody()
+				</div>
+				<button type="button" class="btn" :disabled="!peekCode" @click="addPeek()">إضافة</button>
+			</div>
+		</div>
+	</section>
+}
+
+// transcript: the call log as a radio log book.
+templ transcript(vm FormVM) {
+	<section class="flex min-h-0 flex-1 flex-col bg-bg" aria-label="سجل النداء">
+		<div class="flex items-center gap-2.5 px-6 pt-4">
+			<div class="seg shrink-0" role="tablist">
+				<button type="button" class="seg-opt" :aria-pressed="logTab === 'log'" @click="logTab = 'log'">سجل النداء</button>
+				<button type="button" class="seg-opt" :aria-pressed="logTab === 'notes'" @click="logTab = 'notes'">
+					ملاحظات المشغّل
+					<span class="size-1.5 rounded-full bg-gold" x-show="s.notes.trim()"></span>
+				</button>
+			</div>
+			<div class="flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-0.5 scroll-thin" x-show="logTab === 'log'" aria-label="عبارات جاهزة">
+				<template x-for="q in $store.dir.quick" :key="q.label">
+					<button type="button" class="chip shrink-0" @click="addQuick(q)" x-text="q.label"></button>
+				</template>
+			</div>
+			<button type="button" class="btn btn-sm ms-auto shrink-0" x-show="logTab === 'log'" @click="rawLog = !rawLog" :aria-pressed="rawLog">
+				if true {
+					<span x-text="rawLog ? 'عرض السجل' : 'تحرير النص'"></span>
+				}
+			</button>
+		</div>
+		<div class="min-h-0 flex-1 px-6 py-3">
+			<div class="panel flex h-full min-h-0 flex-col overflow-hidden" x-show="logTab === 'log'">
+				<div class="tl-rail min-h-0 flex-1 overflow-y-auto py-3 scroll-thin" x-show="!rawLog" x-ref="tl">
+					<template x-for="(l, i) in lines()" :key="i + l.text">
+						<div class="tl animate-slide-in" :data-kind="l.kind">
+							<span class="t" x-text="l.time || ''"></span>
+							<span class="d"></span>
+							<span class="x" x-text="l.text"></span>
+							<span class="text-[0.75rem] text-ink-3" x-show="l.kind === 'ghost'">عند الحفظ</span>
+						</div>
+					</template>
+					<p class="px-4 py-6 text-center text-[0.88rem] text-ink-3" x-show="!lines().length">لا يوجد شيء في السجل بعد. اكتب أدناه أو اختر عبارة جاهزة.</p>
+				</div>
+				<textarea x-show="rawLog" x-cloak class="min-h-0 flex-1 resize-none bg-transparent p-3 leading-relaxed outline-hidden" x-model="s.log" aria-label="نص السجل كاملاً"></textarea>
+				<div class="flex items-center gap-2 border-t border-line p-2.5" x-show="!rawLog">
+					<input
+						x-ref="line"
+						data-flow="line"
+						class="field flex-1"
+						placeholder="اكتب ما حدث واضغط Enter لإضافته إلى السجل…"
+						x-model="draftLine"
+						@keydown.enter.prevent="appendLine()"
+						aria-label="سطر جديد في السجل"
+					/>
+					<button type="button" class="btn" :disabled="!draftLine.trim()" @click="appendLine()">@IconPlus() إضافة</button>
+				</div>
+			</div>
+			<textarea x-show="logTab === 'notes'" x-cloak class="field field-area h-full" x-model="s.notes" placeholder="ملاحظات داخلية للمشغّل (لا تظهر في سجل النداء)" aria-label="ملاحظات المشغّل"></textarea>
+		</div>
+		if vm.Call != nil && len(vm.Audit) > 0 {
+			<div class="px-4 pb-2">
+				@auditTrail(vm)
+			</div>
+		}
+	</section>
+}
+
+templ auditTrail(vm FormVM) {
+	<details class="panel px-3 py-1.5">
+		<summary class="text-[0.82rem] font-semibold text-ink-2">سجل التعديلات ({ Itoa(int64(len(vm.Audit))) })</summary>
+		<ol class="mt-1 flex max-h-40 flex-col overflow-y-auto text-[0.8rem] scroll-thin">
+			for _, a := range vm.Audit {
+				<li class="grid grid-cols-[8rem_9rem_5rem_1fr] gap-3 border-t border-line py-1">
+					<span class="num text-ink-3">{ ShortTS(a.At) }</span>
+					<b class="font-semibold">{ a.UserName }</b>
+					<span class="text-ink-2">{ auditLabel(a.Action) }</span>
+					<span class="text-ink-2">{ a.Detail }</span>
+				</li>
+			}
+		</ol>
+	</details>
+}
+
+templ statusBar(vm FormVM) {
+	<div class="no-print flex shrink-0 flex-wrap items-center gap-2.5 border-t border-line bg-surface px-6 py-3">
+		<div class="switch w-[12rem]" role="group" aria-label="حالة البلاغ">
+			<button type="button" class="tone-ok" :aria-pressed="s.status === 'مفتوح'" @click="s.status = 'مفتوح'"><span class="size-2 rounded-full bg-current"></span>مفتوح</button>
+			<button type="button" class="tone-ink" :aria-pressed="s.status === 'مغلق'" @click="s.status = 'مغلق'">مغلق</button>
+		</div>
+		<label class="field flex w-[10rem] items-center gap-1.5" title="رقم بلاغ مالك">
+			<span class="whitespace-nowrap text-[0.78rem] font-semibold text-ink-3">بلاغ مالك</span>
+			<input class="num w-full bg-transparent font-semibold outline-hidden" inputmode="numeric" placeholder="—" x-model="s.malikRef"/>
+		</label>
+		if !vm.IsNew() {
+			<span class="hidden text-[0.78rem] text-ink-3 xl:inline">
+				كتبه <b class="font-semibold text-ink-2">{ vm.Call.WriterName }</b>
+				if vm.Call.Shift != "" {
+					· الوردية { vm.Call.Shift }
+				}
+				if vm.Call.ClosedAt != nil {
+					· أُغلق <span class="num">{ ShortTS(*vm.Call.ClosedAt) }</span>
+				}
+			</span>
+		}
+		<div class="ms-auto flex flex-wrap items-center gap-1.5">
+			if !vm.IsNew() {
+				<a class="btn" href={ templ.SafeURL(CallURL(vm.State.ID, "/card")) } target="_blank" rel="noopener">@IconPrint() طباعة</a>
+				<button type="button" class="btn" hx-post={ CallURL(vm.State.ID, "/duplicate") } hx-target="#call-form" hx-swap="outerHTML" title="نداء جديد بنفس البيانات">@IconCopy() نسخ</button>
+				if vm.CanDel {
+					<div x-data="{ ask: false }" class="flex items-center gap-1.5">
+						<button type="button" class="btn btn-danger" x-show="!ask" @click="ask = true">@IconTrash() حذف</button>
+						<span x-show="ask" x-cloak class="text-[0.85rem] font-semibold text-alarm">حذف النداء؟</span>
+						<button type="button" x-show="ask" x-cloak class="btn btn-danger" hx-delete={ CallURL(vm.State.ID, "") } hx-target="#call-form" hx-swap="outerHTML">نعم</button>
+						<button type="button" x-show="ask" x-cloak class="btn" @click="ask = false">إلغاء</button>
+					</div>
+				}
+			} else {
+				<button type="button" class="btn" @click="park()" title="تعليق هذا النداء والبدء بآخر (Ctrl+P)">@IconPause() تعليق</button>
+				<button type="button" class="btn" @click="clearForm()">@IconX() مسح</button>
+			}
+			<button type="submit" class="js-save btn btn-primary btn-lg min-w-[11rem]" title="حفظ (Ctrl+Enter أو Ctrl+S)">
+				@IconCheck()
+				if vm.IsNew() {
+					حفظ النداء
+				} else {
+					حفظ التعديلات
+				}
+				<span class="kbd">Ctrl+↵</span>
+			</button>
+		</div>
+	</div>
+}
+
+// contextColumn: who these people are + possible duplicates. Always on ≥1600; a drawer below.
+templ contextColumn(vm FormVM) {
+	<aside
+		class="no-print hidden w-[19rem] shrink-0 flex-col gap-2 overflow-y-auto border-s border-line bg-surface-2 p-3 scroll-thin 2xl:flex"
+		:class="ctxOpen ? '!flex absolute inset-y-0 end-0 z-30 shadow-2xl animate-pop' : ''"
+		aria-label="تفاصيل"
+	>
+		<div class="flex items-center justify-between 2xl:hidden">
+			<b class="font-sign text-[0.9rem]">التفاصيل</b>
+			<button type="button" class="btn btn-sm btn-ghost" @click="ctxOpen = false" aria-label="إغلاق">@IconX()</button>
+		</div>
+		<div class="ctx-card" x-show="s.callerCode">
+			<p class="ctx-k">المتصل</p>
+			@contactCard("s.callerCode")
+		</div>
+		<template x-for="r in reqList()" :key="r">
+			<div class="ctx-card">
+				<p class="ctx-k">المطلوب</p>
+				<div class="mt-1.5 flex items-center gap-2">
+					<span class="plate" :class="plateFor(r)" x-text="r"></span>
+					<span class="min-w-0 flex-1 truncate font-semibold" x-text="contact(r).n || 'غير موجود في الدليل'"></span>
+				</div>
+				<p class="mt-1 truncate text-[0.78rem] text-ink-3" x-text="contact(r).d"></p>
+				<button type="button" class="num mt-1 text-[0.85rem] font-semibold text-mina hover:underline" x-show="contact(r).p" @click="copyPhone(contact(r).p)" x-text="contact(r).p" title="نسخ الرقم"></button>
+			</div>
+		</template>
+		<div class="ctx-card" x-show="code">
+			<p class="ctx-k" x-text="code ? code.t : ''"></p>
+			<p class="mt-1 flex items-baseline gap-2"><span class="num font-sign text-xl font-bold" x-text="s.caseCode"></span><span class="text-[0.88rem] font-semibold" x-text="code ? code.d : ''"></span></p>
+		</div>
+		<div class="ctx-card" x-show="s.callerCode || s.caseCode">
+			<p class="ctx-k mb-1">نداءات مفتوحة مشابهة</p>
+			<div x-ref="dups" class="-mx-3 max-h-80 overflow-y-auto text-[0.9rem]" x-effect="loadDups()"></div>
+		</div>
+		<div class="ctx-card mt-auto text-[0.78rem] text-ink-2">
+			<p class="ctx-k mb-1.5">حالة الجهات</p>
+			<p class="flex flex-wrap gap-x-3 gap-y-1">
+				<span class="flex items-center gap-1"><span class="size-2.5 rounded-full border-2 border-ink-3"></span>مطلوب</span>
+				<span class="flex items-center gap-1"><span class="size-2.5 rounded-full border-2 border-warn bg-[linear-gradient(90deg,var(--warn)_50%,transparent_50%)]"></span>تم التحضير</span>
+				<span class="flex items-center gap-1"><span class="size-2.5 rounded-full bg-ok"></span>تم الوصول</span>
+			</p>
+			<p class="mt-1.5 text-ink-3">اضغط على الجهة للانتقال للحالة التالية، والزر الأيمن للرجوع.</p>
+			<p class="ctx-k mb-1 mt-3">اختصارات (اضغط Alt لإظهارها)</p>
+			<p class="leading-relaxed text-ink-3">Enter ينقلك للخانة التالية · Ctrl+Enter حفظ · Alt+N نداء جديد · Alt+1..3 المشعر · Alt+4..7 الخطورة · Ctrl+P تعليق · / بحث</p>
+		</div>
+	</aside>
+}
+
+templ contactCard(model string) {
+	<div x-data="{ get c() { return contact(s.callerCode) } }">
+		<div class="mt-1.5 flex items-center gap-2">
+			<span class="plate plate-lg" :class="plateFor(s.callerCode)" x-text="s.callerCode"></span>
+		</div>
+		<p class="mt-1.5 font-semibold" x-text="c.n || 'غير موجود في الدليل'"></p>
+		<p class="truncate text-[0.78rem] text-ink-3" x-text="c.d"></p>
+		<button type="button" class="num mt-1 text-[0.9rem] font-semibold text-mina hover:underline" x-show="c.p" @click="copyPhone(c.p)" x-text="c.p" title="نسخ الرقم"></button>
+	</div>
+}
+
+// Picker is a searchable code picker bound to an Alpine path.
+templ Picker(kind, model, placeholder string) {
+	<div x-data={ "picker('" + kind + "', '" + placeholder + "')" } x-modelable="value" x-model={ model }>
+		@pickerBody()
+	</div>
+}
+
+templ pickerBody() {
+	<div class="relative" @click.outside="close()" @keydown.escape.stop="close()">
+		<div class="field flex cursor-text items-center gap-2" @click="focus()">
+			<template x-if="value && !open">
+				<span class="flex min-w-0 flex-1 items-center gap-2.5">
+					<span class="plate" :class="plateFor(value)" x-text="value"></span>
+					<span class="tok-info max-w-[10rem] truncate text-[0.82rem] text-ink-3" x-text="info(value)"></span>
+				</span>
+			</template>
+			<input
+				x-ref="q"
+				class="h-full min-w-0 flex-1 bg-transparent outline-hidden"
+				:class="value && !open ? 'w-0 flex-none opacity-0' : ''"
+				x-model="q"
+				@focus="openList()"
+				@input="openList(); hi = 0"
+				@keydown.arrow-down.prevent="move(1)"
+				@keydown.arrow-up.prevent="move(-1)"
+				@keydown.enter.prevent="pick(hi)"
+				@keydown.tab="open && results().length && q ? pick(hi) : close()"
+				:placeholder="value ? '' : placeholder"
+				autocomplete="off"
+				role="combobox"
+				:aria-expanded="open"
+			/>
+			<span class="shrink-0 text-ink-3" x-show="!value">@IconSearch()</span>
+			<button type="button" class="shrink-0 text-ink-3 hover:text-ink" x-show="value" @click.stop="clear()" aria-label="مسح">@IconX()</button>
+		</div>
+		<div x-show="open" x-cloak class="pop animate-pop absolute inset-x-0 top-full z-40 mt-1 max-h-[20rem] min-w-[21rem] overflow-y-auto p-1 scroll-thin" role="listbox">
+			<template x-for="(o, i) in results()" :key="o.c">
+				<button
+					type="button"
+					class="flex w-full items-center gap-2.5 rounded-[var(--radius-field)] px-2.5 py-1.5 text-start"
+					:class="i === hi ? 'bg-surface-3' : ''"
+					@mouseenter="hi = i"
+					@click="pick(i)"
+					role="option"
+				>
+					<template x-if="kind === 'contacts'">
+						<span class="flex min-w-0 flex-1 items-center gap-3">
+							<span class="plate" :class="o.k" x-text="o.c"></span>
+							<span class="min-w-0 flex-1">
+								<span class="block truncate font-semibold" x-text="o.n || '—'"></span>
+								<span class="block truncate text-xs text-ink-3" x-text="o.d"></span>
+							</span>
+							<span class="num text-sm text-ink-3" x-text="o.p"></span>
+						</span>
+					</template>
+					<template x-if="kind === 'codes'">
+						<span class="flex min-w-0 flex-1 items-center gap-3">
+							<span class="num min-w-12 font-sign font-bold" x-text="o.c"></span>
+							<span class="min-w-0 flex-1 truncate" x-text="o.d"></span>
+							<span class="text-sm text-ink-3" x-text="o.t"></span>
+						</span>
+					</template>
+				</button>
+			</template>
+			<template x-if="kind === 'contacts' && q && !exact()">
+				<button type="button" class="flex w-full items-center gap-2 rounded-[var(--radius-field)] px-3 py-2.5 text-start text-ink-2 hover:bg-surface-3" @click="useTyped()">
+					استخدام «<span x-text="q"></span>» كما هو (غير موجود في الدليل)
+				</button>
+			</template>
+			<p x-show="!results().length && kind === 'codes'" class="px-3 py-4 text-ink-3">لا يوجد رمز مطابق</p>
+		</div>
+	</div>
+}
+
+func auditLabel(a string) string {
+	switch a {
+	case "create":
+		return "إنشاء"
+	case "update":
+		return "تعديل"
+	case "close":
+		return "إغلاق"
+	case "reopen":
+		return "إعادة فتح"
+	case "delete":
+		return "حذف"
+	case "import":
+		return "استيراد"
+	}
+	return a
+}

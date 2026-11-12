@@ -1,0 +1,63 @@
+package views
+
+// Plate renders a call-sign as a signage plate. Unknown codes get a hatched outline.
+// size: "" (md), "sm" or "lg".
+templ Plate(code, dept string, known bool, size string) {
+	if code != "" {
+		<span
+			class={ "plate", templ.KV(PlateClass(dept), known), templ.KV("plate-unknown", !known), templ.KV("plate-lg", size == "lg"), templ.KV("plate-sm", size == "sm") }
+			if dept != "" {
+				title={ dept }
+			}
+		>{ code }</span>
+	}
+}
+
+// SectionHead: big outlined numeral + title (the form is a real sequence).
+templ SectionHead(n, title string) {
+	<div class="mb-4 flex items-center gap-3">
+		<span class="section-num" aria-hidden="true">{ n }</span>
+		<h2 class="section-title">{ title }</h2>
+		{ children... }
+	</div>
+}
+
+templ FieldError(msg string) {
+	if msg != "" {
+		<p class="err" role="alert">{ msg }</p>
+	}
+}
+
+templ EmptyState(title, body string) {
+	<div class="flex flex-col items-center gap-1 px-6 py-10 text-center">
+		<p class="font-sign font-semibold text-ink-2">{ title }</p>
+		if body != "" {
+			<p class="text-sm text-ink-3">{ body }</p>
+		}
+	</div>
+}
+
+// ── Icons (24px stroke set, currentColor) ──
+templ icon(d string) {
+	<svg class="size-[1.15em] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		@templ.Raw(d)
+	</svg>
+}
+
+templ IconPlus()     { @icon(`<path d="M12 5v14M5 12h14"/>`) }
+templ IconX()        { @icon(`<path d="M18 6 6 18M6 6l12 12"/>`) }
+templ IconSearch()   { @icon(`<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>`) }
+templ IconMoon()     { @icon(`<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>`) }
+templ IconSun()      { @icon(`<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>`) }
+templ IconLogout()   { @icon(`<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/>`) }
+templ IconPause()    { @icon(`<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>`) }
+templ IconPrint()    { @icon(`<path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7"/>`) }
+templ IconTrash()    { @icon(`<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>`) }
+templ IconCheck()    { @icon(`<path d="m5 12 5 5L20 7"/>`) }
+templ IconDownload() { @icon(`<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>`) }
+templ IconUpload()   { @icon(`<path d="M12 21V9M7 14l5-5 5 5M5 3h14"/>`) }
+templ IconUsers()    { @icon(`<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>`) }
+templ IconRadio()    { @icon(`<rect x="6" y="7" width="12" height="15" rx="2"/><path d="M9 7 8 2M10 12h4M10 16h4"/>`) }
+templ IconCopy()     { @icon(`<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>`) }
+templ IconArrow()    { @icon(`<path d="M19 12H5M11 6l-6 6 6 6"/>`) }
+templ IconArrowLg()  { <svg class="size-[1.1em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4M10 6l-6 6 6 6"/></svg> }

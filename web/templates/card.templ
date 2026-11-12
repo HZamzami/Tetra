@@ -1,0 +1,118 @@
+package views
+
+import (
+	"tetra/internal/calls"
+	"tetra/internal/db/gen"
+)
+
+// Card is the printable A4 report for one call.
+templ Card(f calls.Full, audit []gen.ListAuditRow) {
+	@Base("بطاقة نداء " + Itoa(f.ID)) {
+		<div class="no-print sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-2.5" x-data>
+			<b class="font-sign">بطاقة النداء</b>
+			<label class="btn btn-sm">
+				@IconUpload()
+				إضافة صورة
+				<input type="file" accept="image/*" class="hidden" @change="$store.card.photo($event)"/>
+			</label>
+			<input class="field num w-36 min-h-9 py-1" placeholder="خط العرض" x-model="$store.card.lat"/>
+			<input class="field num w-36 min-h-9 py-1" placeholder="خط الطول" x-model="$store.card.lng"/>
+			<button type="button" class="btn btn-primary btn-sm ms-auto" @click="window.print()">@IconPrint() طباعة / حفظ PDF</button>
+		</div>
+		<main class="mx-auto my-6 w-[210mm] max-w-full bg-white p-[12mm] text-[#1d2a33] shadow-xl print:my-0 print:p-0 print:shadow-none" x-data>
+			<header class="flex items-center justify-between border-b-2 border-[#b69767] pb-4">
+				<div>
+					<p class="text-sm text-[#75828a]">شركة كدانة · مركز العمليات</p>
+					<h1 class="font-sign text-2xl font-semibold">بطاقة نداء <span class="num">#{ Itoa(f.ID) }</span></h1>
+				</div>
+				<img src={ Asset("img/kidana.svg") } alt="كدانة" class="h-10"/>
+			</header>
+			<section class="sign-panel mt-5 flex flex-wrap items-center gap-x-6 gap-y-3 px-7 py-5">
+				<div class="flex flex-wrap items-center gap-2.5 text-[1.35rem]">
+					if f.CallerCode != "" {
+						<span class="sign-plate">{ f.CallerCode }</span>
+						<span class="text-white/60">@IconArrowLg()</span>
+					}
+					for _, p := range f.Parties {
+						<span class="sign-plate">{ p }</span>
+					}
+				</div>
+				<div class="min-w-0 flex-1">
+					<p class="num font-sign text-2xl font-bold leading-none">{ f.CaseCode }</p>
+					<p class="mt-1 font-sign text-lg">{ f.CaseDesc }</p>
+				</div>
+				<span class={ "rounded-lg px-3 py-1 font-sign font-semibold text-white ring-2 ring-white/80", LocationBg(f.Location) }>{ f.Location }</span>
+				<span class={ "seg-opt h-auto py-1.5", RiskTone(f.Level) } aria-pressed="true">{ f.Level }</span>
+			</section>
+			<section class="mt-5 grid grid-cols-4 gap-2.5 text-sm">
+				@cardBox("رمز الحالة", f.CaseCode)
+				@cardBox("وصف الحالة", f.CaseDesc)
+				@cardBox("المشعر", f.Location)
+				@cardBox("حالة البلاغ", f.Status)
+				@cardBox("التاريخ", f.CallDate)
+				@cardBox("الوقت", f.CallTime)
+				@cardBox("الوردية", f.Shift)
+				@cardBox("رقم بلاغ مالك", f.MalikRef)
+				@cardBox("ضابط المحطة", f.OfficerName)
+				@cardBox("الكاتب", f.WriterName)
+				@cardBox("القناة", f.Channel)
+				@cardBox("المتصل", f.CallerName)
+			</section>
+			if len(f.Stations) > 0 {
+				<section class="mt-5">
+					<h2 class="mb-2 font-sign font-semibold">الجهات المستجيبة</h2>
+					<div class="flex flex-wrap gap-2">
+						for _, s := range f.Stations {
+							<span class="rounded-[0.375rem] border border-[#d5d9d2] px-2.5 py-1 text-sm">
+								{ s.Name }
+								if s.PreparedAt != nil {
+									· تم التحضير
+								}
+								if s.ArrivedAt != nil {
+									· تم الوصول
+								}
+							</span>
+						}
+					</div>
+				</section>
+			}
+			<section class="mt-5">
+				<h2 class="mb-2 font-sign font-semibold">سجل النداء</h2>
+				<p class="whitespace-pre-line rounded-[0.5rem] bg-[#f6f7f4] p-3 text-sm leading-relaxed">{ f.CallLog }</p>
+			</section>
+			if f.Notes != "" {
+				<section class="mt-4">
+					<h2 class="mb-2 font-sign font-semibold">ملاحظات</h2>
+					<p class="whitespace-pre-line text-sm">{ f.Notes }</p>
+				</section>
+			}
+			<section class="mt-5 grid grid-cols-2 gap-3" x-show="$store.card.img || $store.card.dms()">
+				<div class="overflow-hidden rounded-[0.5rem] border border-[#d5d9d2]" x-show="$store.card.img">
+					<img :src="$store.card.img" alt="صورة الموقع" class="h-64 w-full object-cover"/>
+				</div>
+				<div class="rounded-[0.5rem] border border-[#d5d9d2] p-3 text-sm" x-show="$store.card.dms()">
+					<h3 class="mb-1 font-sign font-semibold">إحداثيات الموقع</h3>
+					<p class="num text-base" x-text="$store.card.dms()"></p>
+					<p class="num mt-1 text-[#75828a]" x-text="$store.card.lat + ', ' + $store.card.lng"></p>
+				</div>
+			</section>
+			<footer class="mt-8 flex justify-between border-t border-[#d5d9d2] pt-3 text-xs text-[#75828a]">
+				<span>طُبعت من نظام نداءات العمليات</span>
+				<span class="num">{ f.CallDate } { f.CallTime }</span>
+			</footer>
+		</main>
+	}
+}
+
+templ cardBox(label, value string) {
+	<div class="rounded-[0.375rem] border border-[#d5d9d2] px-2.5 py-2">
+		<p class="text-xs text-[#75828a]">{ label }</p>
+		<p class="truncate font-semibold">
+			if value == "" {
+				—
+			} else {
+				{ value }
+			}
+		</p>
+	</div>
+}

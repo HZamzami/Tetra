@@ -1,0 +1,223 @@
+package views
+
+import "tetra/internal/calls"
+
+templ Console(vm ConsoleVM) {
+	@Base("النداءات") {
+		@templ.Raw(`<script id="dir-data" type="application/json">` + vm.DirJSON + `</script>`)
+		<div class="flex h-dvh flex-col overflow-hidden">
+			@Header(vm.Session, "console")
+			<div class="grid min-h-0 flex-1 xl:grid-cols-[20rem_minmax(0,1fr)] xl:grid-rows-[minmax(0,1fr)] 2xl:grid-cols-[22rem_minmax(0,1fr)]">
+				@rail(vm)
+				<main class="min-h-0 min-w-0">
+					@CallForm(vm.Form)
+				</main>
+			</div>
+		</div>
+	}
+}
+
+templ rail(vm ConsoleVM) {
+	<aside class="no-print hidden min-h-0 flex-col border-e border-line bg-surface xl:flex" x-data="rail">
+		<div class="flex flex-col gap-2.5 p-4 pb-3">
+			<button
+				type="button"
+				id="new-call"
+				class="btn btn-gold w-full"
+				title="نداء جديد (Alt+N)"
+				hx-get="/calls/new"
+				hx-target="#call-form"
+				hx-swap="outerHTML"
+			>
+				<span class="grid size-5 place-items-center rounded-full bg-gold text-white">@IconPlus()</span>
+				نداء جديد
+				<span class="kbd">Alt+N</span>
+			</button>
+			<div class="grid grid-cols-3 gap-0.5 rounded-lg bg-surface-3 p-0.5" role="tablist">
+				@railTab("open", "مفتوحة", "count-open")
+				@railTab("closed", "مغلقة", "count-closed")
+				@railTab("net", "الشبكة", "count-net")
+			</div>
+			<form id="rail-filters" class="flex gap-1.5" x-show="tab !== 'net'" @submit.prevent>
+				<input type="hidden" name="tab" :value="tab"/>
+				<label class="field flex min-w-0 flex-1 items-center gap-2">
+					<span class="text-ink-3">@IconSearch()</span>
+					<input
+						type="search"
+						name="q"
+						id="rail-search"
+						class="h-full min-w-0 flex-1 bg-transparent outline-hidden"
+						placeholder="بحث  ( / )"
+						hx-get="/calls"
+						hx-trigger="input changed delay:300ms, search"
+						hx-target="#call-list"
+						hx-swap="innerHTML"
+						hx-include="#rail-filters"
+					/>
+				</label>
+				<select name="officer" class="field w-[7.5rem] shrink-0 text-[0.82rem]" hx-get="/calls" hx-trigger="change" hx-target="#call-list" hx-swap="innerHTML" hx-include="#rail-filters" title="تصفية حسب الضابط">
+					<option value="0">كل الضباط</option>
+					for _, o := range vm.Officers {
+						<option value={ Itoa(o.ID) }>{ o.DisplayName }</option>
+					}
+				</select>
+			</form>
+		</div>
+		<div sse-connect="/events" class="flex min-h-0 flex-1 flex-col border-t border-line">
+			<div
+				id="call-list"
+				class="min-h-0 flex-1 overflow-y-auto scroll-thin"
+				hx-get="/calls"
+				hx-trigger="load, refresh, sse:calls-changed, sse:net-changed"
+				hx-include="#rail-filters"
+				hx-swap="innerHTML"
+			>
+				<p class="p-8 text-center text-ink-3">جارٍ التحميل…</p>
+			</div>
+		</div>
+		<div class="border-t border-line p-2">
+			<button type="button" class="btn btn-sm w-full" @click="$refs.exp.showModal()">@IconDownload() تصدير إلى Excel</button>
+		</div>
+		@exportDialog()
+	</aside>
+}
+
+templ railTab(key, label, countID string) {
+	<button
+		type="button"
+		role="tab"
+		class="flex h-8 items-center justify-center gap-1.5 rounded-md text-[0.85rem] font-semibold transition-colors"
+		data-tab={ key }
+		:class="tab === $el.dataset.tab ? 'bg-surface text-ink shadow-sm ring-1 ring-line' : 'text-ink-2 hover:text-ink'"
+		:aria-selected="tab === $el.dataset.tab"
+		@click="select($el.dataset.tab)"
+	>
+		{ label }
+		<span id={ countID } class="num min-w-6 rounded-full bg-surface-2 px-1.5 text-center text-xs">·</span>
+	</button>
+}
+
+templ exportDialog() {
+	<dialog x-ref="exp" class="panel m-auto w-[26rem] max-w-[92vw] p-0 text-ink shadow-2xl backdrop:bg-ink/40">
+		<form method="get" action="/export.xlsx" class="flex flex-col gap-3 p-5" @submit="$refs.exp.close()">
+			<h2 class="font-sign text-lg font-semibold">تصدير النداءات إلى Excel</h2>
+			<p class="text-sm text-ink-3">نفس أعمدة الملف القديم، بالترتيب نفسه.</p>
+			<div class="grid grid-cols-2 gap-2">
+				<div><label class="label" for="ex-from">من تاريخ</label><input id="ex-from" type="date" name="from" class="field num" x-init="$el.value = $store.clock.date"/></div>
+				<div><label class="label" for="ex-to">إلى تاريخ</label><input id="ex-to" type="date" name="to" class="field num" x-init="$el.value = $store.clock.date"/></div>
+			</div>
+			<div>
+				<label class="label" for="ex-status">الحالة</label>
+				<select id="ex-status" name="status" class="field">
+					<option value="">الكل</option>
+					<option value="مفتوح">المفتوحة فقط</option>
+					<option value="مغلق">المغلقة فقط</option>
+				</select>
+			</div>
+			<div class="flex justify-end gap-2 pt-1">
+				<button type="button" class="btn btn-ghost" @click="$refs.exp.close()">إلغاء</button>
+				<button type="submit" class="btn btn-primary">@IconDownload() تنزيل الملف</button>
+			</div>
+		</form>
+	</dialog>
+}
+
+// CallList is the rail content for the open / closed tabs (+ OOB counters).
+templ CallList(rows []calls.Call, counts map[string]int64, recentAfter string) {
+	if len(rows) == 0 {
+		@EmptyState("لا توجد نداءات هنا", "النداءات الجديدة تظهر فوراً عند حفظها.")
+	}
+	for _, c := range rows {
+		@callRow(c, c.UpdatedAt >= recentAfter)
+	}
+	@Counts(counts)
+}
+
+templ Counts(counts map[string]int64) {
+	<span id="count-open" hx-swap-oob="true" class="num min-w-6 rounded-full bg-ink px-1.5 text-center text-xs font-bold text-surface">{ Itoa(counts["open"]) }</span>
+	<span id="count-closed" hx-swap-oob="true" class="num min-w-6 rounded-full bg-surface-2 px-1.5 text-center text-xs text-ink-2">{ Itoa(counts["closed"]) }</span>
+	<span id="count-net" hx-swap-oob="true" class="num min-w-6 rounded-full bg-ok px-1.5 text-center text-xs font-bold text-white">{ Itoa(counts["net"]) }</span>
+}
+
+templ callRow(c calls.Call, recent bool) {
+	{{ req, more := FirstParty(c.RequestedCode) }}
+	<button
+		type="button"
+		class={ "group relative block w-full border-b border-line py-3 pe-4 ps-5 text-start transition-colors hover:bg-surface-2", templ.KV("animate-arrive", recent) }
+		hx-get={ CallURL(c.ID, "/edit") }
+		hx-target="#call-form"
+		hx-swap="outerHTML"
+		data-id={ Itoa(c.ID) }
+		:class="$store.form.id === Number($el.dataset.id) ? '!bg-surface-3 shadow-[inset_-4px_0_0_var(--gold)]' : ''"
+	>
+		<span class={ "absolute inset-y-1.5 start-0 w-1 rounded-e-full", RiskDot(c.Level) } title={ c.Level }></span>
+		<div class="flex items-center gap-2">
+			<span class="num font-sign font-bold leading-none">{ c.CaseCode }</span>
+			<span class={ "rounded px-1 text-[0.7rem] font-bold leading-4 text-white", LocationBg(c.Location) }>{ c.Location }</span>
+			<span class="min-w-0 flex-1 truncate text-[0.8rem] text-ink-2">{ c.CaseDesc }</span>
+			<span class="num shrink-0 text-[0.8rem] text-ink-3">{ shortTime(c.CallTime) }</span>
+		</div>
+		<div class="mt-1.5 flex min-w-0 items-center gap-1">
+			@Plate(c.CallerCode, c.CallerDept, c.CallerName != "", "sm")
+			if c.CallerCode != "" && req != "" {
+				<span class="text-ink-3">@IconArrow()</span>
+			}
+			@Plate(req, firstDept(c.RequestedDept), c.RequestedName != "", "sm")
+			if more > 0 {
+				<span class="text-xs font-bold text-ink-3">+{ Itoa(int64(more)) }</span>
+			}
+			<span class="ms-auto truncate ps-2 text-[0.75rem] text-ink-3">{ c.OfficerName } · <span class="num">#{ Itoa(c.ID) }</span></span>
+		</div>
+	</button>
+}
+
+// NetEntry is one person's latest network event.
+type NetEntry struct {
+	Code, Name, Dept, Clock, Ago string
+	In                           bool
+}
+
+templ NetworkBoard(entries []NetEntry, counts map[string]int64) {
+	if len(entries) == 0 {
+		@EmptyState("لا أحد على الشبكة", "تظهر هنا حركة الدخول والخروج خلال آخر ٢٤ ساعة.")
+	} else {
+		<div class="p-2.5">
+			<p class="mb-2 flex items-center justify-center gap-2 rounded-[var(--radius-field)] bg-ok px-3 py-2 font-sign font-semibold text-white">
+				<span class="size-2.5 animate-pulse rounded-full bg-white"></span>
+				على الشبكة الآن: <span class="num">{ Itoa(counts["net"]) }</span>
+			</p>
+			<div class="flex flex-col gap-1">
+				for _, e := range entries {
+					<div class={ "flex items-center gap-2 rounded-[var(--radius-field)] border px-2.5 py-1.5", templ.KV("border-ok/50 bg-ok-soft", e.In), templ.KV("border-line opacity-70", !e.In) }>
+						<span class={ "size-2.5 shrink-0 rounded-full", templ.KV("bg-ok", e.In), templ.KV("bg-line-strong", !e.In) }></span>
+						@Plate(e.Code, e.Dept, e.Name != "", "")
+						<span class="min-w-0 flex-1 truncate text-[0.88rem] font-semibold">{ e.Name }</span>
+						<span class="text-end text-xs text-ink-3">
+							<span class="block font-semibold">
+								if e.In {
+									دخل
+								} else {
+									خرج
+								}
+							</span>
+							<span class="num">{ e.Ago }</span>
+						</span>
+					</div>
+				}
+			</div>
+		</div>
+	}
+	@Counts(counts)
+}
+
+func shortTime(t string) string {
+	if len(t) >= 5 {
+		return t[:5]
+	}
+	return t
+}
+
+func firstDept(d string) string {
+	p, _ := FirstParty(d)
+	return p
+}
