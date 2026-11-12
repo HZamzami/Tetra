@@ -1,0 +1,12 @@
+# legacy single-file app (contains leaked keys — never commit)
+legacy/
+# generated
+*_templ.go
+web/static/css/app.css
+tmp/
+# local data / secrets
+devdata/
+*.db
+*.db-wal
+*.db-shm
+.env

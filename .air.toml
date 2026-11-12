@@ -1,0 +1,18 @@
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  pre_cmd = ["templ generate"]
+  cmd = "go build -o ./tmp/tetra ./cmd/tetra"
+  entrypoint = ["./tmp/tetra"]
+  include_ext = ["go", "templ", "sql", "tsv", "css", "js"]
+  exclude_dir = ["tmp", "devdata", "legacy", "node_modules", ".git", ".claude"]
+  exclude_regex = ["_templ\\.go$", "_test\\.go$"]
+  delay = 300
+  poll = true
+  poll_interval = 500
+  send_interrupt = true
+  kill_delay = "2s"
+
+[log]
+  main_only = true

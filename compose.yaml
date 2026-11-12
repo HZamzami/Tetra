@@ -1,0 +1,44 @@
+# Production: app + Caddy (automatic HTTPS). Usage: docker compose up -d --build
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      COOKIE_SECURE: "true"
+    volumes:
+      - app_data:/data
+    expose:
+      - "8080"
+    read_only: true
+    healthcheck:
+      test: ["CMD", "/tetra", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    cap_add: [NET_ADMIN]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./deploy/caddy:/etc/caddy:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  app_data:
+  caddy_data:
+  caddy_config:

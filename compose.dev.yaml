@@ -1,0 +1,39 @@
+# Development: live-reloading server + a tools container (host only needs Docker).
+#   make dev     → http://localhost:8080
+#   make gen / make test / make tidy run inside `tools`
+x-dev: &dev
+  build:
+    context: .
+    target: tools
+  image: tetra-tools:dev
+  working_dir: /src
+  volumes:
+    - .:/src:z
+    - gomod:/go/pkg/mod
+    - gocache:/root/.cache/go-build
+  environment:
+    TZ: Asia/Riyadh
+    GOFLAGS: -buildvcs=false
+    DB_PATH: /src/devdata/tetra.db
+    ADMIN_USER: admin
+    ADMIN_PASSWORD: admin12345
+    SESSION_SECRET: dev-only-secret
+
+services:
+  dev:
+    <<: *dev
+    ports:
+      - "8080:8080"
+    command: >
+      sh -c "mkdir -p devdata &&
+             tailwindcss -i web/styles/input.css -o web/static/css/app.css --watch=always --poll &
+             air -c .air.toml"
+
+  tools:
+    <<: *dev
+    profiles: [tools]
+    entrypoint: []
+
+volumes:
+  gomod:
+  gocache:
