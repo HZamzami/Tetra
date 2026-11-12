@@ -30,7 +30,8 @@ The host needs only Docker. Go, templ, sqlc, air and Tailwind live in the `tools
 - **الكاتب vs ضابط المحطة.** The writer is always the signed-in user and cannot be changed. The officer defaults to whoever the user is "acting for" (switcher at the top of the side list) and can be changed per call. Every create, edit, close, reopen and delete is written to the audit log.
 - **Shifts.** وردية المحطة is computed from the call time. The default is three 8-hour shifts (أ 06–14, ب 14–22, ج 22–06); boundaries can be edited under Admin → القنوات والورديات.
 - **Call duration** (مدة المكالمة) is measured from when the new-call form was opened to the first save.
-- **Automatic log lines** are added on save: "تم استلام طلب رقم …", "تم فتح النداء …", "تم إغلاق النداء …", and "تم تحضير / تم وصول …" rebuilt from the station toggles.
+- **Call log = events.** Every save records structured events: received, status changes, party responses, station progress, code and risk changes, and operator notes. Notes can be edited only by their author. The Excel export and the print card render the events as text lines.
+- **Keyboard:** F2–F8 choose the call type; Enter moves to the next field; Ctrl+Enter saves; Alt+1–3 sets the مشعر; Alt+4–7 sets the risk; Alt+N starts a new call; `/` searches. Hold Alt to see the key tips.
 - **AI** (field extraction, voice dictation) is off. `internal/ai` holds the interfaces. To add a provider, implement them and set `AI_PROVIDER` and `AI_API_KEY` on the server; keys never reach the browser.
 
 ## Database and Power BI
@@ -44,28 +45,48 @@ SQLite file: `/data/tetra.db` in production (the `app_data` volume) and `devdata
 - Enums use lower-case English codes (`status` is `open` or `closed`); Arabic labels live in the lookup tables.
 
 **Model (star)**
-- **Fact:** `calls`, one row per call. Contains `called_at`, the officer and writer, and keys to channel, caller contact, case code, risk level, location and shift. Also holds `duration_sec`, `closed_at`, `source` (`app` or `import`) and `legacy_id`.
+- **Fact:** `calls`, one row per radio call.
+  - `call_type_id` says which of seven kinds of call it is (see below), and `code_id` points to the code chosen within that type.
+  - `initial_code_id` keeps the first code, for analysing escalation.
+  - Location fields: `location_id` (the مشعر), `site`, and `latitude`/`longitude`.
+  - `status` is `open`, `in_progress` or `closed`, with `acknowledged_at`, `in_progress_at` and `closed_at`.
+  - Also holds `duration_sec`, `source` and `legacy_id`.
+- **Call types:**
+
+  | Code | Arabic | What it records |
+  |---|---|---|
+  | `incident` | بلاغ | An incident (codes 2.x–11.x) |
+  | `unit_status` | حالة وحدة | A call-sign announcing its availability (دخول/خروج, 1.1/1.2/1.3, أ) |
+  | `radio_check` | تجربة جهاز | A radio check and its result |
+  | `patch` | توصيل | Connecting two parties, and whether it worked |
+  | `request` | طلب | A request (رقم المجال الآخر, حضور, معلومة) |
+  | `broadcast` | تعميم | A broadcast template with its priority |
+  | `violation` | محضر | A radio-protocol violation |
+
 - **Bridge facts:**
-  - `call_parties`: one row per requested party, with `pos` 0 as the main one.
-  - `call_stations`: one row per responding station, with `prepared_at` and `arrived_at`. These support response-time analysis.
-- **Dimensions:** `users`, `contacts` → `departments`, `case_codes` → `case_types`, `risk_levels` (with a numeric `severity`), `locations`, `stations`, `channels`, `shifts`.
-- **Configuration:**
-  - `case_code_risk_levels`: the levels each code offers.
-  - `case_code_stations`: the responders for each code and مشعر.
-- **Audit:** `audit_log`, listing every create, update, close, reopen, delete and import.
+  - `call_parties`: one row per requested party or violator, with `response` (`pending`, `responded` or `no_response`) and `responded_at`.
+  - `call_stations`: responding stations with `prepared_at` and `arrived_at`.
+  - `call_events`: the call log as structured rows (`received`, `party_no_response`, `station_arrived`, `code_changed`, `note`, …), each with its time and user.
+- **Dimensions:**
+  - `users`;
+  - `contacts`, each linked to its department and home station, with an `org_type` (`internal`, `contractor`, `external` or `station`) and an `organization`;
+  - `codes`, each linked to its call type and category;
+  - `risk_levels`, each with a 0–10 `severity`;
+  - `locations`, `stations`, `channels`, `shifts`.
+- **Configuration:** `code_risk_levels` and `code_stations`.
+- **Audit:** `audit_log`.
 
 **Reporting views (use these in Power BI)**
 
 | View | Contents |
 |---|---|
-| `v_calls` | One row per call. Arabic labels, `call_date`, `call_hour`, `minutes_to_close`, station counts, `risk_severity`, `is_logged_for_other`, and all keys. |
-| `v_call_stations` | `minutes_to_prepare` and `minutes_to_arrive` for each station on each call. |
-| `v_call_parties` | The requested parties with their names and departments. |
-| `v_contacts` | The directory, with department names. |
-| `v_audit` | The audit log, with user names. |
-| `v_dates` | A continuous calendar to use as the date table. |
-
-Soft-deleted calls are excluded from every view.
+| `v_calls` | One row per call, with call type, category, status, مشعر, site and coordinates. Also `minutes_to_acknowledge`, `minutes_to_in_progress` and `minutes_to_close`, `was_escalated`, `no_response_count`, station counts and risk severity. |
+| `v_call_events` | Every log event, with `minutes_since_call`. |
+| `v_call_parties` | Each party's response and `minutes_to_respond`. |
+| `v_call_stations` | `minutes_to_prepare` and `minutes_to_arrive`, per station. |
+| `v_unit_status` | The latest announced status per call-sign. |
+| `v_radio_checks`, `v_violations`, `v_broadcasts` | Ready-made slices of `v_calls`. |
+| `v_contacts`, `v_codes`, `v_audit`, `v_dates` | The directory, the code list, the audit log and a calendar table. |
 
 **Connecting Power BI:**
 1. Install the SQLite ODBC driver (http://www.ch-werner.de/sqliteodbc/).
