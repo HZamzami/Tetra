@@ -22,6 +22,7 @@ var defaultChannels = []string{
 // SeedContact is a cleaned contact row ready for insert.
 type SeedContact struct {
 	Code, Name, Department, Phone, NeedsFix string
+	Station, OrgType, Organization          string
 }
 
 // ParseContacts reads the contacts TSV, cleans every field, drops exact
@@ -62,24 +63,28 @@ func ParseContacts(r io.Reader) ([]SeedContact, []string, error) {
 	return out, notes, nil
 }
 
-// CaseCodeInput is the editable shape of a case code (seed file and admin form).
+// CaseCodeInput is the editable shape of a code (seed file and admin form).
 type CaseCodeInput struct {
-	Type, Code, Description, RiskText, DefaultLog string
-	Stations                                      map[string]string // location name → "a/b/c"
-	Active                                        bool
-	Sort                                          int64
+	CallType, Category, Code, Key, Description, RiskText, DefaultText string
+	Stations                                                          map[string]string // location name → "a/b/c"
+	Active                                                            bool
+	Sort                                                              int64
 }
 
-// SaveCaseCode creates (id == 0) or updates a case code and rewrites its
-// normalized risk levels and per-location stations. Returns the id.
-func SaveCaseCode(ctx context.Context, q *gen.Queries, id int64, in CaseCodeInput, locIDs map[string]int64) (int64, error) {
-	var typeID *int64
-	if t := CleanText(in.Type); t != "" {
-		tid, err := q.UpsertCaseType(ctx, gen.UpsertCaseTypeParams{NameAr: t, Sort: in.Sort})
+// SaveCaseCode creates (id == 0) or updates a code and rewrites its normalized
+// risk levels and per-location stations. Returns the id.
+func SaveCaseCode(ctx context.Context, q *gen.Queries, id int64, in CaseCodeInput, typeIDs, locIDs map[string]int64) (int64, error) {
+	typeID, ok := typeIDs[in.CallType]
+	if !ok {
+		return 0, fmt.Errorf("unknown call type %q", in.CallType)
+	}
+	var catID *int64
+	if c := CleanText(in.Category); c != "" {
+		cid, err := q.UpsertCategory(ctx, gen.UpsertCategoryParams{CallTypeID: typeID, NameAr: c, Sort: in.Sort})
 		if err != nil {
 			return 0, err
 		}
-		typeID = &tid
+		catID = &cid
 	}
 	active := int64(0)
 	if in.Active {
@@ -87,19 +92,21 @@ func SaveCaseCode(ctx context.Context, q *gen.Queries, id int64, in CaseCodeInpu
 	}
 	code := strings.TrimSpace(in.Code)
 	if id == 0 {
-		nid, err := q.CreateCaseCode(ctx, gen.CreateCaseCodeParams{
-			Code: code, Description: CleanText(in.Description), CaseTypeID: typeID, DefaultLog: in.DefaultLog, IsActive: active, Sort: in.Sort,
+		nid, err := q.CreateCode(ctx, gen.CreateCodeParams{
+			CallTypeID: typeID, CategoryID: catID, Code: code, Key: strings.TrimSpace(in.Key),
+			Description: CleanText(in.Description), DefaultText: in.DefaultText, IsActive: active, Sort: in.Sort,
 		})
 		if err != nil {
 			return 0, err
 		}
 		id = nid
-	} else if err := q.UpdateCaseCode(ctx, gen.UpdateCaseCodeParams{
-		Code: code, Description: CleanText(in.Description), CaseTypeID: typeID, DefaultLog: in.DefaultLog, IsActive: active, ID: id,
+	} else if err := q.UpdateCode(ctx, gen.UpdateCodeParams{
+		CallTypeID: typeID, CategoryID: catID, Code: code, Key: strings.TrimSpace(in.Key),
+		Description: CleanText(in.Description), DefaultText: in.DefaultText, IsActive: active, ID: id,
 	}); err != nil {
 		return 0, err
 	}
-	if err := q.DeleteCaseCodeRiskLevels(ctx, id); err != nil {
+	if err := q.DeleteCodeRiskLevels(ctx, id); err != nil {
 		return 0, err
 	}
 	for i, label := range SplitList(in.RiskText, ",") {
@@ -107,12 +114,15 @@ func SaveCaseCode(ctx context.Context, q *gen.Queries, id int64, in CaseCodeInpu
 		if err != nil {
 			return 0, err
 		}
-		if err := q.AddCaseCodeRiskLevel(ctx, gen.AddCaseCodeRiskLevelParams{CaseCodeID: id, RiskLevelID: rid, Sort: int64(i)}); err != nil {
+		if err := q.AddCodeRiskLevel(ctx, gen.AddCodeRiskLevelParams{CodeID: id, RiskLevelID: rid, Sort: int64(i)}); err != nil {
 			return 0, err
 		}
 	}
-	if err := q.DeleteCaseCodeStations(ctx, id); err != nil {
+	if err := q.DeleteCodeStations(ctx, id); err != nil {
 		return 0, err
+	}
+	if in.CallType != TypeIncident {
+		return id, nil
 	}
 	for loc, raw := range in.Stations {
 		lid, ok := locIDs[loc]
@@ -124,12 +134,25 @@ func SaveCaseCode(ctx context.Context, q *gen.Queries, id int64, in CaseCodeInpu
 			if err != nil {
 				return 0, err
 			}
-			if err := q.AddCaseCodeStation(ctx, gen.AddCaseCodeStationParams{CaseCodeID: id, LocationID: lid, StationID: sid, Sort: int64(i)}); err != nil {
+			if err := q.AddCodeStation(ctx, gen.AddCodeStationParams{CodeID: id, LocationID: lid, StationID: sid, Sort: int64(i)}); err != nil {
 				return 0, fmt.Errorf("station %q for %q: %w", name, code, err)
 			}
 		}
 	}
 	return id, nil
+}
+
+// CallTypeIDs returns call type code → id.
+func CallTypeIDs(ctx context.Context, q *gen.Queries) (map[string]int64, error) {
+	ts, err := q.ListCallTypes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m := map[string]int64{}
+	for _, t := range ts {
+		m[t.Code] = t.ID
+	}
+	return m, nil
 }
 
 // LocationIDs returns location name → id.
@@ -159,6 +182,22 @@ func Seed(ctx context.Context, d *db.DB, log *slog.Logger) error {
 			}
 		}
 	}
+	if n, err := q.CountCallTypes(ctx); err != nil {
+		return err
+	} else if n == 0 {
+		for i, t := range CallTypeDefs {
+			if err := q.CreateCallType(ctx, gen.CreateCallTypeParams{Code: t.Code, NameAr: t.Name, DefaultStatus: t.DefaultStatus, Sort: int64(i)}); err != nil {
+				return err
+			}
+		}
+	}
+	// Stations first, so contacts can point at their home station.
+	for i, st := range KnownStations {
+		if _, err := q.UpsertStation(ctx, st); err != nil {
+			return err
+		}
+		_ = i
+	}
 	// "جاري التقييم" is offered for every numeric scale.
 	if _, err := q.UpsertRiskLevel(ctx, gen.UpsertRiskLevelParams{LabelAr: LevelAssessing, Severity: nil, Sort: -1}); err != nil {
 		return err
@@ -176,9 +215,10 @@ func Seed(ctx context.Context, d *db.DB, log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
+		Classify(cs)
 		if err := d.Tx(ctx, func(q *gen.Queries) error {
 			for i, c := range cs {
-				var dep *int64
+				var dep, st *int64
 				if c.Department != "" {
 					id, err := q.UpsertDepartment(ctx, c.Department)
 					if err != nil {
@@ -186,9 +226,16 @@ func Seed(ctx context.Context, d *db.DB, log *slog.Logger) error {
 					}
 					dep = &id
 				}
+				if c.Station != "" {
+					id, err := q.UpsertStation(ctx, c.Station)
+					if err != nil {
+						return err
+					}
+					st = &id
+				}
 				if _, err := q.CreateContact(ctx, gen.CreateContactParams{
-					Code: c.Code, Name: c.Name, DepartmentID: dep, Phone: c.Phone, PhoneIssue: c.NeedsFix,
-					IsActive: 1, Sort: int64(i), CreatedAt: now, UpdatedAt: now,
+					Code: c.Code, Name: c.Name, DepartmentID: dep, StationID: st, OrgType: c.OrgType, Organization: c.Organization,
+					Phone: c.Phone, PhoneIssue: c.NeedsFix, IsActive: 1, Sort: int64(i), CreatedAt: now, UpdatedAt: now,
 				}); err != nil {
 					return fmt.Errorf("contact %q: %w", c.Code, err)
 				}
@@ -200,10 +247,10 @@ func Seed(ctx context.Context, d *db.DB, log *slog.Logger) error {
 		log.Info("seeded contacts", "count", len(cs), "cleanups", len(notes))
 	}
 
-	if n, err := q.CountCaseCodes(ctx); err != nil {
+	if n, err := q.CountCodes(ctx); err != nil {
 		return err
 	} else if n == 0 {
-		f, err := db.SeedFS.Open("seed/case_codes.tsv")
+		f, err := db.SeedFS.Open("seed/codes.tsv")
 		if err != nil {
 			return err
 		}
@@ -217,21 +264,25 @@ func Seed(ctx context.Context, d *db.DB, log *slog.Logger) error {
 			if err != nil {
 				return err
 			}
+			typeIDs, err := CallTypeIDs(ctx, q)
+			if err != nil {
+				return err
+			}
 			for i, r := range rows {
-				r = append(r, make([]string, 8)...)
+				r = append(r, make([]string, 10)...)
 				if _, err := SaveCaseCode(ctx, q, 0, CaseCodeInput{
-					Type: r[0], Code: r[1], Description: r[2], RiskText: r[3],
-					Stations:   map[string]string{"منى": r[4], "مزدلفة": r[5], "عرفات": r[6]},
-					DefaultLog: strings.ReplaceAll(r[7], `\n`, "\n"), Active: true, Sort: int64(i),
-				}, locIDs); err != nil {
-					return fmt.Errorf("case code %q: %w", r[1], err)
+					CallType: r[0], Key: r[1], Category: r[2], Code: r[3], Description: r[4], RiskText: r[5],
+					Stations:    map[string]string{"منى": r[6], "مزدلفة": r[7], "عرفات": r[8]},
+					DefaultText: strings.ReplaceAll(r[9], `\n`, "\n"), Active: true, Sort: int64(i),
+				}, typeIDs, locIDs); err != nil {
+					return fmt.Errorf("code %q: %w", r[3], err)
 				}
 			}
 			return nil
 		}); err != nil {
 			return err
 		}
-		log.Info("seeded case codes", "count", len(rows))
+		log.Info("seeded codes", "count", len(rows))
 	}
 
 	if n, err := q.CountChannels(ctx); err != nil {

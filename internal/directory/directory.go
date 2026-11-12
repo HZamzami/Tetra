@@ -24,12 +24,45 @@ const (
 	LevelAssessing = "جاري التقييم"
 )
 
+// Call types (stable codes stored in call_types.code).
+const (
+	TypeIncident   = "incident"
+	TypeUnitStatus = "unit_status"
+	TypeRadioCheck = "radio_check"
+	TypePatch      = "patch"
+	TypeRequest    = "request"
+	TypeBroadcast  = "broadcast"
+	TypeViolation  = "violation"
+)
+
+type CallType struct {
+	ID            int64
+	Code          string
+	Name          string
+	DefaultStatus string // open | closed
+}
+
+// CallTypeDefs is the seeded set in display / F-key order.
+var CallTypeDefs = []CallType{
+	{Code: TypeIncident, Name: "بلاغ", DefaultStatus: "open"},
+	{Code: TypeUnitStatus, Name: "حالة وحدة", DefaultStatus: "closed"},
+	{Code: TypeRadioCheck, Name: "تجربة جهاز", DefaultStatus: "closed"},
+	{Code: TypePatch, Name: "توصيل", DefaultStatus: "closed"},
+	{Code: TypeRequest, Name: "طلب", DefaultStatus: "open"},
+	{Code: TypeBroadcast, Name: "تعميم", DefaultStatus: "closed"},
+	{Code: TypeViolation, Name: "محضر", DefaultStatus: "closed"},
+}
+
 type Contact struct {
 	ID           int64
 	Code         string
 	Name         string
 	Department   string
 	DepartmentID *int64
+	StationID    *int64
+	Station      string
+	OrgType      string
+	Organization string
 	Phone        string
 	PhoneIssue   string
 	Active       bool
@@ -45,10 +78,13 @@ type Level struct {
 type CaseCode struct {
 	ID          int64
 	Code        string
+	Key         string // stable system meaning ('available', 'clear'…)
 	Description string
-	Type        string
-	TypeID      *int64
-	DefaultLog  string
+	Type        string // call type code
+	TypeID      int64
+	Category    string
+	CategoryID  *int64
+	DefaultText string
 	Active      bool
 	Sort        int64
 	Levels      []Level
@@ -155,6 +191,7 @@ type Directory struct {
 	channels  []gen.Channel
 	shifts    []shift.Shift
 	assessID  int64
+	types     []CallType
 }
 
 func New(d *db.DB) *Directory { return &Directory{db: d} }
@@ -165,15 +202,15 @@ func (d *Directory) Reload(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	ccs, err := q.ListCaseCodes(ctx)
+	ccs, err := q.ListCodes(ctx)
 	if err != nil {
 		return err
 	}
-	lv, err := q.ListAllCaseCodeRiskLevels(ctx)
+	lv, err := q.ListAllCodeRiskLevels(ctx)
 	if err != nil {
 		return err
 	}
-	sts, err := q.ListAllCaseCodeStations(ctx)
+	sts, err := q.ListAllCodeStations(ctx)
 	if err != nil {
 		return err
 	}
@@ -197,11 +234,16 @@ func (d *Directory) Reload(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	cts, err := q.ListCallTypes(ctx)
+	if err != nil {
+		return err
+	}
 
 	contacts := make([]Contact, len(cs))
 	byCode := make(map[string]Contact, len(cs))
 	for i, c := range cs {
 		contacts[i] = Contact{ID: c.ID, Code: c.Code, Name: c.Name, Department: c.Department, DepartmentID: c.DepartmentID,
+			StationID: c.StationID, Station: c.Station, OrgType: c.OrgType, Organization: c.Organization,
 			Phone: c.Phone, PhoneIssue: c.PhoneIssue, Active: c.IsActive == 1, Sort: c.Sort}
 		if c.IsActive == 1 {
 			byCode[c.Code] = contacts[i]
@@ -217,14 +259,14 @@ func (d *Directory) Reload(ctx context.Context) error {
 	}
 	levels := map[int64][]Level{}
 	for _, l := range lv {
-		levels[l.CaseCodeID] = append(levels[l.CaseCodeID], Level{ID: l.RiskLevelID, Label: l.LabelAr, Severity: l.Severity})
+		levels[l.CodeID] = append(levels[l.CodeID], Level{ID: l.RiskLevelID, Label: l.LabelAr, Severity: l.Severity})
 	}
 	stByCode := map[int64]map[string][]string{}
 	for _, s := range sts {
-		m := stByCode[s.CaseCodeID]
+		m := stByCode[s.CodeID]
 		if m == nil {
 			m = map[string][]string{}
-			stByCode[s.CaseCodeID] = m
+			stByCode[s.CodeID] = m
 		}
 		loc := locName[s.LocationID]
 		m[loc] = append(m[loc], s.Station)
@@ -232,8 +274,9 @@ func (d *Directory) Reload(ctx context.Context) error {
 	codes := make([]CaseCode, len(ccs))
 	byKey := map[string]CaseCode{}
 	for i, c := range ccs {
-		codes[i] = CaseCode{ID: c.ID, Code: c.Code, Description: c.Description, Type: c.CaseType, TypeID: c.CaseTypeID,
-			DefaultLog: c.DefaultLog, Active: c.IsActive == 1, Sort: c.Sort, Levels: levels[c.ID], stations: stByCode[c.ID]}
+		codes[i] = CaseCode{ID: c.ID, Code: c.Code, Key: c.Key, Description: c.Description, Type: c.CallType, TypeID: c.CallTypeID,
+			Category: c.Category, CategoryID: c.CategoryID, DefaultText: c.DefaultText, Active: c.IsActive == 1, Sort: c.Sort,
+			Levels: levels[c.ID], stations: stByCode[c.ID]}
 		if c.IsActive == 1 {
 			byKey[c.Code] = codes[i]
 		}
@@ -252,12 +295,45 @@ func (d *Directory) Reload(ctx context.Context) error {
 			assess = r.ID
 		}
 	}
+	types := make([]CallType, len(cts))
+	for i, t := range cts {
+		types[i] = CallType{ID: t.ID, Code: t.Code, Name: t.NameAr, DefaultStatus: t.DefaultStatus}
+	}
 
 	d.mu.Lock()
 	d.contacts, d.byCode, d.codes, d.codeByKey = contacts, byCode, codes, byKey
-	d.locations, d.locByName, d.stations, d.channels, d.shifts, d.assessID = locations, locByName, stations, chs, sh, assess
+	d.locations, d.locByName, d.stations, d.channels, d.shifts, d.assessID, d.types = locations, locByName, stations, chs, sh, assess, types
 	d.mu.Unlock()
 	return nil
+}
+
+func (d *Directory) CallTypes() []CallType {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return append([]CallType(nil), d.types...)
+}
+
+func (d *Directory) CallType(code string) (CallType, bool) {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	for _, t := range d.types {
+		if t.Code == code {
+			return t, true
+		}
+	}
+	return CallType{}, false
+}
+
+// CodeByKey finds an active code of a call type by its system key.
+func (d *Directory) CodeByKey(typeCode, key string) (CaseCode, bool) {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	for _, c := range d.codes {
+		if c.Active && c.Type == typeCode && c.Key == key {
+			return c, true
+		}
+	}
+	return CaseCode{}, false
 }
 
 func (d *Directory) Contact(code string) (Contact, bool) {

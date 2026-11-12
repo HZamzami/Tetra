@@ -9,35 +9,35 @@ import (
 	"context"
 )
 
-const addCaseCodeRiskLevel = `-- name: AddCaseCodeRiskLevel :exec
-INSERT INTO case_code_risk_levels (case_code_id, risk_level_id, sort) VALUES (?, ?, ?)
+const addCodeRiskLevel = `-- name: AddCodeRiskLevel :exec
+INSERT INTO code_risk_levels (code_id, risk_level_id, sort) VALUES (?, ?, ?)
 `
 
-type AddCaseCodeRiskLevelParams struct {
-	CaseCodeID  int64 `json:"case_code_id"`
+type AddCodeRiskLevelParams struct {
+	CodeID      int64 `json:"code_id"`
 	RiskLevelID int64 `json:"risk_level_id"`
 	Sort        int64 `json:"sort"`
 }
 
-func (q *Queries) AddCaseCodeRiskLevel(ctx context.Context, arg AddCaseCodeRiskLevelParams) error {
-	_, err := q.db.ExecContext(ctx, addCaseCodeRiskLevel, arg.CaseCodeID, arg.RiskLevelID, arg.Sort)
+func (q *Queries) AddCodeRiskLevel(ctx context.Context, arg AddCodeRiskLevelParams) error {
+	_, err := q.db.ExecContext(ctx, addCodeRiskLevel, arg.CodeID, arg.RiskLevelID, arg.Sort)
 	return err
 }
 
-const addCaseCodeStation = `-- name: AddCaseCodeStation :exec
-INSERT INTO case_code_stations (case_code_id, location_id, station_id, sort) VALUES (?, ?, ?, ?)
+const addCodeStation = `-- name: AddCodeStation :exec
+INSERT INTO code_stations (code_id, location_id, station_id, sort) VALUES (?, ?, ?, ?)
 `
 
-type AddCaseCodeStationParams struct {
-	CaseCodeID int64 `json:"case_code_id"`
+type AddCodeStationParams struct {
+	CodeID     int64 `json:"code_id"`
 	LocationID int64 `json:"location_id"`
 	StationID  int64 `json:"station_id"`
 	Sort       int64 `json:"sort"`
 }
 
-func (q *Queries) AddCaseCodeStation(ctx context.Context, arg AddCaseCodeStationParams) error {
-	_, err := q.db.ExecContext(ctx, addCaseCodeStation,
-		arg.CaseCodeID,
+func (q *Queries) AddCodeStation(ctx context.Context, arg AddCodeStationParams) error {
+	_, err := q.db.ExecContext(ctx, addCodeStation,
+		arg.CodeID,
 		arg.LocationID,
 		arg.StationID,
 		arg.Sort,
@@ -45,12 +45,13 @@ func (q *Queries) AddCaseCodeStation(ctx context.Context, arg AddCaseCodeStation
 	return err
 }
 
-const countCaseCodes = `-- name: CountCaseCodes :one
-SELECT count(*) FROM case_codes
+const countCallTypes = `-- name: CountCallTypes :one
+SELECT count(*) FROM call_types
 `
 
-func (q *Queries) CountCaseCodes(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countCaseCodes)
+// call types / categories / risk levels / codes
+func (q *Queries) CountCallTypes(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countCallTypes)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -63,6 +64,17 @@ SELECT count(*) FROM channels
 // channels / shifts
 func (q *Queries) CountChannels(ctx context.Context) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countChannels)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countCodes = `-- name: CountCodes :one
+SELECT count(*) FROM codes
+`
+
+func (q *Queries) CountCodes(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countCodes)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -103,33 +115,25 @@ func (q *Queries) CountShifts(ctx context.Context) (int64, error) {
 	return count, err
 }
 
-const createCaseCode = `-- name: CreateCaseCode :one
-INSERT INTO case_codes (code, description, case_type_id, default_log, is_active, sort)
-VALUES (?, ?, ?, ?, ?, ?)
-RETURNING id
+const createCallType = `-- name: CreateCallType :exec
+INSERT INTO call_types (code, name_ar, default_status, sort) VALUES (?, ?, ?, ?)
 `
 
-type CreateCaseCodeParams struct {
-	Code        string `json:"code"`
-	Description string `json:"description"`
-	CaseTypeID  *int64 `json:"case_type_id"`
-	DefaultLog  string `json:"default_log"`
-	IsActive    int64  `json:"is_active"`
-	Sort        int64  `json:"sort"`
+type CreateCallTypeParams struct {
+	Code          string `json:"code"`
+	NameAr        string `json:"name_ar"`
+	DefaultStatus string `json:"default_status"`
+	Sort          int64  `json:"sort"`
 }
 
-func (q *Queries) CreateCaseCode(ctx context.Context, arg CreateCaseCodeParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, createCaseCode,
+func (q *Queries) CreateCallType(ctx context.Context, arg CreateCallTypeParams) error {
+	_, err := q.db.ExecContext(ctx, createCallType,
 		arg.Code,
-		arg.Description,
-		arg.CaseTypeID,
-		arg.DefaultLog,
-		arg.IsActive,
+		arg.NameAr,
+		arg.DefaultStatus,
 		arg.Sort,
 	)
-	var id int64
-	err := row.Scan(&id)
-	return id, err
+	return err
 }
 
 const createChannel = `-- name: CreateChannel :one
@@ -148,9 +152,42 @@ func (q *Queries) CreateChannel(ctx context.Context, arg CreateChannelParams) (i
 	return id, err
 }
 
+const createCode = `-- name: CreateCode :one
+INSERT INTO codes (call_type_id, category_id, code, key, description, default_text, is_active, sort)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id
+`
+
+type CreateCodeParams struct {
+	CallTypeID  int64  `json:"call_type_id"`
+	CategoryID  *int64 `json:"category_id"`
+	Code        string `json:"code"`
+	Key         string `json:"key"`
+	Description string `json:"description"`
+	DefaultText string `json:"default_text"`
+	IsActive    int64  `json:"is_active"`
+	Sort        int64  `json:"sort"`
+}
+
+func (q *Queries) CreateCode(ctx context.Context, arg CreateCodeParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, createCode,
+		arg.CallTypeID,
+		arg.CategoryID,
+		arg.Code,
+		arg.Key,
+		arg.Description,
+		arg.DefaultText,
+		arg.IsActive,
+		arg.Sort,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const createContact = `-- name: CreateContact :one
-INSERT INTO contacts (code, name, department_id, phone, phone_issue, is_active, sort, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO contacts (code, name, department_id, station_id, org_type, organization, phone, phone_issue, is_active, sort, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id
 `
 
@@ -158,6 +195,9 @@ type CreateContactParams struct {
 	Code         string `json:"code"`
 	Name         string `json:"name"`
 	DepartmentID *int64 `json:"department_id"`
+	StationID    *int64 `json:"station_id"`
+	OrgType      string `json:"org_type"`
+	Organization string `json:"organization"`
 	Phone        string `json:"phone"`
 	PhoneIssue   string `json:"phone_issue"`
 	IsActive     int64  `json:"is_active"`
@@ -171,6 +211,9 @@ func (q *Queries) CreateContact(ctx context.Context, arg CreateContactParams) (i
 		arg.Code,
 		arg.Name,
 		arg.DepartmentID,
+		arg.StationID,
+		arg.OrgType,
+		arg.Organization,
 		arg.Phone,
 		arg.PhoneIssue,
 		arg.IsActive,
@@ -212,12 +255,12 @@ func (q *Queries) CreateShift(ctx context.Context, arg CreateShiftParams) error 
 	return err
 }
 
-const deactivateCaseCode = `-- name: DeactivateCaseCode :exec
-UPDATE case_codes SET is_active = 0 WHERE id = ?
+const deactivateCode = `-- name: DeactivateCode :exec
+UPDATE codes SET is_active = 0 WHERE id = ?
 `
 
-func (q *Queries) DeactivateCaseCode(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, deactivateCaseCode, id)
+func (q *Queries) DeactivateCode(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deactivateCode, id)
 	return err
 }
 
@@ -235,30 +278,30 @@ func (q *Queries) DeactivateContact(ctx context.Context, arg DeactivateContactPa
 	return err
 }
 
-const deleteCaseCode = `-- name: DeleteCaseCode :exec
-DELETE FROM case_codes WHERE id = ?
+const deleteCode = `-- name: DeleteCode :exec
+DELETE FROM codes WHERE id = ?
 `
 
-func (q *Queries) DeleteCaseCode(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, deleteCaseCode, id)
+func (q *Queries) DeleteCode(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deleteCode, id)
 	return err
 }
 
-const deleteCaseCodeRiskLevels = `-- name: DeleteCaseCodeRiskLevels :exec
-DELETE FROM case_code_risk_levels WHERE case_code_id = ?
+const deleteCodeRiskLevels = `-- name: DeleteCodeRiskLevels :exec
+DELETE FROM code_risk_levels WHERE code_id = ?
 `
 
-func (q *Queries) DeleteCaseCodeRiskLevels(ctx context.Context, caseCodeID int64) error {
-	_, err := q.db.ExecContext(ctx, deleteCaseCodeRiskLevels, caseCodeID)
+func (q *Queries) DeleteCodeRiskLevels(ctx context.Context, codeID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteCodeRiskLevels, codeID)
 	return err
 }
 
-const deleteCaseCodeStations = `-- name: DeleteCaseCodeStations :exec
-DELETE FROM case_code_stations WHERE case_code_id = ?
+const deleteCodeStations = `-- name: DeleteCodeStations :exec
+DELETE FROM code_stations WHERE code_id = ?
 `
 
-func (q *Queries) DeleteCaseCodeStations(ctx context.Context, caseCodeID int64) error {
-	_, err := q.db.ExecContext(ctx, deleteCaseCodeStations, caseCodeID)
+func (q *Queries) DeleteCodeStations(ctx context.Context, codeID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteCodeStations, codeID)
 	return err
 }
 
@@ -271,30 +314,30 @@ func (q *Queries) DeleteContact(ctx context.Context, id int64) error {
 	return err
 }
 
-const listAllCaseCodeRiskLevels = `-- name: ListAllCaseCodeRiskLevels :many
-SELECT l.case_code_id, r.id AS risk_level_id, r.label_ar, r.severity
-FROM case_code_risk_levels l JOIN risk_levels r ON r.id = l.risk_level_id
-ORDER BY l.case_code_id, l.sort
+const listAllCodeRiskLevels = `-- name: ListAllCodeRiskLevels :many
+SELECT l.code_id, r.id AS risk_level_id, r.label_ar, r.severity
+FROM code_risk_levels l JOIN risk_levels r ON r.id = l.risk_level_id
+ORDER BY l.code_id, l.sort
 `
 
-type ListAllCaseCodeRiskLevelsRow struct {
-	CaseCodeID  int64  `json:"case_code_id"`
+type ListAllCodeRiskLevelsRow struct {
+	CodeID      int64  `json:"code_id"`
 	RiskLevelID int64  `json:"risk_level_id"`
 	LabelAr     string `json:"label_ar"`
 	Severity    *int64 `json:"severity"`
 }
 
-func (q *Queries) ListAllCaseCodeRiskLevels(ctx context.Context) ([]ListAllCaseCodeRiskLevelsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listAllCaseCodeRiskLevels)
+func (q *Queries) ListAllCodeRiskLevels(ctx context.Context) ([]ListAllCodeRiskLevelsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAllCodeRiskLevels)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListAllCaseCodeRiskLevelsRow{}
+	items := []ListAllCodeRiskLevelsRow{}
 	for rows.Next() {
-		var i ListAllCaseCodeRiskLevelsRow
+		var i ListAllCodeRiskLevelsRow
 		if err := rows.Scan(
-			&i.CaseCodeID,
+			&i.CodeID,
 			&i.RiskLevelID,
 			&i.LabelAr,
 			&i.Severity,
@@ -312,28 +355,28 @@ func (q *Queries) ListAllCaseCodeRiskLevels(ctx context.Context) ([]ListAllCaseC
 	return items, nil
 }
 
-const listAllCaseCodeStations = `-- name: ListAllCaseCodeStations :many
-SELECT s.case_code_id, s.location_id, st.name_ar AS station
-FROM case_code_stations s JOIN stations st ON st.id = s.station_id
-ORDER BY s.case_code_id, s.location_id, s.sort
+const listAllCodeStations = `-- name: ListAllCodeStations :many
+SELECT s.code_id, s.location_id, st.name_ar AS station
+FROM code_stations s JOIN stations st ON st.id = s.station_id
+ORDER BY s.code_id, s.location_id, s.sort
 `
 
-type ListAllCaseCodeStationsRow struct {
-	CaseCodeID int64  `json:"case_code_id"`
+type ListAllCodeStationsRow struct {
+	CodeID     int64  `json:"code_id"`
 	LocationID int64  `json:"location_id"`
 	Station    string `json:"station"`
 }
 
-func (q *Queries) ListAllCaseCodeStations(ctx context.Context) ([]ListAllCaseCodeStationsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listAllCaseCodeStations)
+func (q *Queries) ListAllCodeStations(ctx context.Context) ([]ListAllCodeStationsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAllCodeStations)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListAllCaseCodeStationsRow{}
+	items := []ListAllCodeStationsRow{}
 	for rows.Next() {
-		var i ListAllCaseCodeStationsRow
-		if err := rows.Scan(&i.CaseCodeID, &i.LocationID, &i.Station); err != nil {
+		var i ListAllCodeStationsRow
+		if err := rows.Scan(&i.CodeID, &i.LocationID, &i.Station); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -347,41 +390,56 @@ func (q *Queries) ListAllCaseCodeStations(ctx context.Context) ([]ListAllCaseCod
 	return items, nil
 }
 
-const listCaseCodes = `-- name: ListCaseCodes :many
-SELECT k.id, k.code, k.description, k.case_type_id, CAST(COALESCE(t.name_ar, '') AS TEXT) AS case_type,
-       k.default_log, k.is_active, k.sort
-FROM case_codes k LEFT JOIN case_types t ON t.id = k.case_type_id
-ORDER BY k.sort, k.id
+const listCallTypes = `-- name: ListCallTypes :many
+SELECT id, code, name_ar, default_status, sort FROM call_types ORDER BY sort
 `
 
-type ListCaseCodesRow struct {
-	ID          int64  `json:"id"`
-	Code        string `json:"code"`
-	Description string `json:"description"`
-	CaseTypeID  *int64 `json:"case_type_id"`
-	CaseType    string `json:"case_type"`
-	DefaultLog  string `json:"default_log"`
-	IsActive    int64  `json:"is_active"`
-	Sort        int64  `json:"sort"`
-}
-
-func (q *Queries) ListCaseCodes(ctx context.Context) ([]ListCaseCodesRow, error) {
-	rows, err := q.db.QueryContext(ctx, listCaseCodes)
+func (q *Queries) ListCallTypes(ctx context.Context) ([]CallType, error) {
+	rows, err := q.db.QueryContext(ctx, listCallTypes)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListCaseCodesRow{}
+	items := []CallType{}
 	for rows.Next() {
-		var i ListCaseCodesRow
+		var i CallType
 		if err := rows.Scan(
 			&i.ID,
 			&i.Code,
-			&i.Description,
-			&i.CaseTypeID,
-			&i.CaseType,
-			&i.DefaultLog,
-			&i.IsActive,
+			&i.NameAr,
+			&i.DefaultStatus,
+			&i.Sort,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCategories = `-- name: ListCategories :many
+SELECT id, call_type_id, name_ar, sort FROM code_categories ORDER BY call_type_id, sort, id
+`
+
+func (q *Queries) ListCategories(ctx context.Context) ([]CodeCategory, error) {
+	rows, err := q.db.QueryContext(ctx, listCategories)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CodeCategory{}
+	for rows.Next() {
+		var i CodeCategory
+		if err := rows.Scan(
+			&i.ID,
+			&i.CallTypeID,
+			&i.NameAr,
 			&i.Sort,
 		); err != nil {
 			return nil, err
@@ -429,10 +487,71 @@ func (q *Queries) ListChannels(ctx context.Context) ([]Channel, error) {
 	return items, nil
 }
 
+const listCodes = `-- name: ListCodes :many
+SELECT k.id, k.call_type_id, t.code AS call_type, k.category_id, CAST(COALESCE(c.name_ar, '') AS TEXT) AS category,
+       k.code, k.key, k.description, k.default_text, k.is_active, k.sort
+FROM codes k
+JOIN call_types t ON t.id = k.call_type_id
+LEFT JOIN code_categories c ON c.id = k.category_id
+ORDER BY t.sort, k.sort, k.id
+`
+
+type ListCodesRow struct {
+	ID          int64  `json:"id"`
+	CallTypeID  int64  `json:"call_type_id"`
+	CallType    string `json:"call_type"`
+	CategoryID  *int64 `json:"category_id"`
+	Category    string `json:"category"`
+	Code        string `json:"code"`
+	Key         string `json:"key"`
+	Description string `json:"description"`
+	DefaultText string `json:"default_text"`
+	IsActive    int64  `json:"is_active"`
+	Sort        int64  `json:"sort"`
+}
+
+func (q *Queries) ListCodes(ctx context.Context) ([]ListCodesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCodes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCodesRow{}
+	for rows.Next() {
+		var i ListCodesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CallTypeID,
+			&i.CallType,
+			&i.CategoryID,
+			&i.Category,
+			&i.Code,
+			&i.Key,
+			&i.Description,
+			&i.DefaultText,
+			&i.IsActive,
+			&i.Sort,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listContacts = `-- name: ListContacts :many
 SELECT c.id, c.code, c.name, c.department_id, CAST(COALESCE(d.name, '') AS TEXT) AS department,
+       c.station_id, CAST(COALESCE(st.name_ar, '') AS TEXT) AS station, c.org_type, c.organization,
        c.phone, c.phone_issue, c.is_active, c.sort
-FROM contacts c LEFT JOIN departments d ON d.id = c.department_id
+FROM contacts c
+LEFT JOIN departments d ON d.id = c.department_id
+LEFT JOIN stations st ON st.id = c.station_id
 ORDER BY c.sort, c.code
 `
 
@@ -442,6 +561,10 @@ type ListContactsRow struct {
 	Name         string `json:"name"`
 	DepartmentID *int64 `json:"department_id"`
 	Department   string `json:"department"`
+	StationID    *int64 `json:"station_id"`
+	Station      string `json:"station"`
+	OrgType      string `json:"org_type"`
+	Organization string `json:"organization"`
 	Phone        string `json:"phone"`
 	PhoneIssue   string `json:"phone_issue"`
 	IsActive     int64  `json:"is_active"`
@@ -463,6 +586,10 @@ func (q *Queries) ListContacts(ctx context.Context) ([]ListContactsRow, error) {
 			&i.Name,
 			&i.DepartmentID,
 			&i.Department,
+			&i.StationID,
+			&i.Station,
+			&i.OrgType,
+			&i.Organization,
 			&i.Phone,
 			&i.PhoneIssue,
 			&i.IsActive,
@@ -613,25 +740,29 @@ func (q *Queries) SetChannelActive(ctx context.Context, arg SetChannelActivePara
 	return err
 }
 
-const updateCaseCode = `-- name: UpdateCaseCode :exec
-UPDATE case_codes SET code = ?, description = ?, case_type_id = ?, default_log = ?, is_active = ? WHERE id = ?
+const updateCode = `-- name: UpdateCode :exec
+UPDATE codes SET call_type_id = ?, category_id = ?, code = ?, key = ?, description = ?, default_text = ?, is_active = ? WHERE id = ?
 `
 
-type UpdateCaseCodeParams struct {
+type UpdateCodeParams struct {
+	CallTypeID  int64  `json:"call_type_id"`
+	CategoryID  *int64 `json:"category_id"`
 	Code        string `json:"code"`
+	Key         string `json:"key"`
 	Description string `json:"description"`
-	CaseTypeID  *int64 `json:"case_type_id"`
-	DefaultLog  string `json:"default_log"`
+	DefaultText string `json:"default_text"`
 	IsActive    int64  `json:"is_active"`
 	ID          int64  `json:"id"`
 }
 
-func (q *Queries) UpdateCaseCode(ctx context.Context, arg UpdateCaseCodeParams) error {
-	_, err := q.db.ExecContext(ctx, updateCaseCode,
+func (q *Queries) UpdateCode(ctx context.Context, arg UpdateCodeParams) error {
+	_, err := q.db.ExecContext(ctx, updateCode,
+		arg.CallTypeID,
+		arg.CategoryID,
 		arg.Code,
+		arg.Key,
 		arg.Description,
-		arg.CaseTypeID,
-		arg.DefaultLog,
+		arg.DefaultText,
 		arg.IsActive,
 		arg.ID,
 	)
@@ -640,7 +771,7 @@ func (q *Queries) UpdateCaseCode(ctx context.Context, arg UpdateCaseCodeParams) 
 
 const updateContact = `-- name: UpdateContact :exec
 UPDATE contacts
-SET code = ?, name = ?, department_id = ?, phone = ?, phone_issue = ?, is_active = ?, updated_at = ?
+SET code = ?, name = ?, department_id = ?, station_id = ?, org_type = ?, organization = ?, phone = ?, phone_issue = ?, is_active = ?, updated_at = ?
 WHERE id = ?
 `
 
@@ -648,6 +779,9 @@ type UpdateContactParams struct {
 	Code         string `json:"code"`
 	Name         string `json:"name"`
 	DepartmentID *int64 `json:"department_id"`
+	StationID    *int64 `json:"station_id"`
+	OrgType      string `json:"org_type"`
+	Organization string `json:"organization"`
 	Phone        string `json:"phone"`
 	PhoneIssue   string `json:"phone_issue"`
 	IsActive     int64  `json:"is_active"`
@@ -660,6 +794,9 @@ func (q *Queries) UpdateContact(ctx context.Context, arg UpdateContactParams) er
 		arg.Code,
 		arg.Name,
 		arg.DepartmentID,
+		arg.StationID,
+		arg.OrgType,
+		arg.Organization,
 		arg.Phone,
 		arg.PhoneIssue,
 		arg.IsActive,
@@ -684,20 +821,20 @@ func (q *Queries) UpdateShift(ctx context.Context, arg UpdateShiftParams) error 
 	return err
 }
 
-const upsertCaseType = `-- name: UpsertCaseType :one
-INSERT INTO case_types (name_ar, sort) VALUES (?, ?)
-ON CONFLICT (name_ar) DO UPDATE SET name_ar = excluded.name_ar
+const upsertCategory = `-- name: UpsertCategory :one
+INSERT INTO code_categories (call_type_id, name_ar, sort) VALUES (?, ?, ?)
+ON CONFLICT (call_type_id, name_ar) DO UPDATE SET name_ar = excluded.name_ar
 RETURNING id
 `
 
-type UpsertCaseTypeParams struct {
-	NameAr string `json:"name_ar"`
-	Sort   int64  `json:"sort"`
+type UpsertCategoryParams struct {
+	CallTypeID int64  `json:"call_type_id"`
+	NameAr     string `json:"name_ar"`
+	Sort       int64  `json:"sort"`
 }
 
-// case types / risk levels / case codes
-func (q *Queries) UpsertCaseType(ctx context.Context, arg UpsertCaseTypeParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, upsertCaseType, arg.NameAr, arg.Sort)
+func (q *Queries) UpsertCategory(ctx context.Context, arg UpsertCategoryParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, upsertCategory, arg.CallTypeID, arg.NameAr, arg.Sort)
 	var id int64
 	err := row.Scan(&id)
 	return id, err

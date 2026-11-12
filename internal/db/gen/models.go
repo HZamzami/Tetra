@@ -14,37 +14,56 @@ type AuditLog struct {
 }
 
 type Call struct {
-	ID              int64   `json:"id"`
-	CalledAt        string  `json:"called_at"`
-	OfficerUserID   int64   `json:"officer_user_id"`
-	WriterUserID    int64   `json:"writer_user_id"`
-	ChannelID       *int64  `json:"channel_id"`
-	CallerContactID *int64  `json:"caller_contact_id"`
-	CallerCode      string  `json:"caller_code"`
-	CaseCodeID      *int64  `json:"case_code_id"`
-	CaseCode        string  `json:"case_code"`
-	RiskLevelID     *int64  `json:"risk_level_id"`
-	LocationID      int64   `json:"location_id"`
-	ShiftID         *int64  `json:"shift_id"`
-	Status          string  `json:"status"`
-	MalikRef        string  `json:"malik_ref"`
-	CallLog         string  `json:"call_log"`
-	Notes           string  `json:"notes"`
-	StartedAt       *string `json:"started_at"`
-	ClosedAt        *string `json:"closed_at"`
-	DurationSec     *int64  `json:"duration_sec"`
-	Source          string  `json:"source"`
-	LegacyID        string  `json:"legacy_id"`
-	CreatedAt       string  `json:"created_at"`
-	UpdatedAt       string  `json:"updated_at"`
-	DeletedAt       *string `json:"deleted_at"`
+	ID              int64    `json:"id"`
+	CalledAt        string   `json:"called_at"`
+	CallTypeID      int64    `json:"call_type_id"`
+	OfficerUserID   int64    `json:"officer_user_id"`
+	WriterUserID    int64    `json:"writer_user_id"`
+	ChannelID       *int64   `json:"channel_id"`
+	CallerContactID *int64   `json:"caller_contact_id"`
+	CallerCode      string   `json:"caller_code"`
+	CodeID          *int64   `json:"code_id"`
+	Code            string   `json:"code"`
+	InitialCodeID   *int64   `json:"initial_code_id"`
+	RiskLevelID     *int64   `json:"risk_level_id"`
+	LocationID      *int64   `json:"location_id"`
+	Site            string   `json:"site"`
+	Latitude        *float64 `json:"latitude"`
+	Longitude       *float64 `json:"longitude"`
+	ShiftID         *int64   `json:"shift_id"`
+	Status          string   `json:"status"`
+	MalikRef        string   `json:"malik_ref"`
+	Notes           string   `json:"notes"`
+	StartedAt       *string  `json:"started_at"`
+	AcknowledgedAt  *string  `json:"acknowledged_at"`
+	InProgressAt    *string  `json:"in_progress_at"`
+	ClosedAt        *string  `json:"closed_at"`
+	DurationSec     *int64   `json:"duration_sec"`
+	Source          string   `json:"source"`
+	LegacyID        string   `json:"legacy_id"`
+	CreatedAt       string   `json:"created_at"`
+	UpdatedAt       string   `json:"updated_at"`
+	DeletedAt       *string  `json:"deleted_at"`
+}
+
+type CallEvent struct {
+	ID          int64  `json:"id"`
+	CallID      int64  `json:"call_id"`
+	At          string `json:"at"`
+	Kind        string `json:"kind"`
+	UserID      int64  `json:"user_id"`
+	ContactCode string `json:"contact_code"`
+	StationID   *int64 `json:"station_id"`
+	Detail      string `json:"detail"`
 }
 
 type CallParty struct {
-	CallID      int64  `json:"call_id"`
-	Pos         int64  `json:"pos"`
-	ContactID   *int64 `json:"contact_id"`
-	ContactCode string `json:"contact_code"`
+	CallID      int64   `json:"call_id"`
+	Pos         int64   `json:"pos"`
+	ContactID   *int64  `json:"contact_id"`
+	ContactCode string  `json:"contact_code"`
+	Response    string  `json:"response"`
+	RespondedAt *string `json:"responded_at"`
 }
 
 type CallStation struct {
@@ -56,33 +75,12 @@ type CallStation struct {
 	ArrivedAt  *string `json:"arrived_at"`
 }
 
-type CaseCode struct {
-	ID          int64  `json:"id"`
-	Code        string `json:"code"`
-	Description string `json:"description"`
-	CaseTypeID  *int64 `json:"case_type_id"`
-	DefaultLog  string `json:"default_log"`
-	IsActive    int64  `json:"is_active"`
-	Sort        int64  `json:"sort"`
-}
-
-type CaseCodeRiskLevel struct {
-	CaseCodeID  int64 `json:"case_code_id"`
-	RiskLevelID int64 `json:"risk_level_id"`
-	Sort        int64 `json:"sort"`
-}
-
-type CaseCodeStation struct {
-	CaseCodeID int64 `json:"case_code_id"`
-	LocationID int64 `json:"location_id"`
-	StationID  int64 `json:"station_id"`
-	Sort       int64 `json:"sort"`
-}
-
-type CaseType struct {
-	ID     int64  `json:"id"`
-	NameAr string `json:"name_ar"`
-	Sort   int64  `json:"sort"`
+type CallType struct {
+	ID            int64  `json:"id"`
+	Code          string `json:"code"`
+	NameAr        string `json:"name_ar"`
+	DefaultStatus string `json:"default_status"`
+	Sort          int64  `json:"sort"`
 }
 
 type Channel struct {
@@ -92,11 +90,46 @@ type Channel struct {
 	Sort     int64  `json:"sort"`
 }
 
+type Code struct {
+	ID          int64  `json:"id"`
+	CallTypeID  int64  `json:"call_type_id"`
+	CategoryID  *int64 `json:"category_id"`
+	Code        string `json:"code"`
+	Key         string `json:"key"`
+	Description string `json:"description"`
+	DefaultText string `json:"default_text"`
+	IsActive    int64  `json:"is_active"`
+	Sort        int64  `json:"sort"`
+}
+
+type CodeCategory struct {
+	ID         int64  `json:"id"`
+	CallTypeID int64  `json:"call_type_id"`
+	NameAr     string `json:"name_ar"`
+	Sort       int64  `json:"sort"`
+}
+
+type CodeRiskLevel struct {
+	CodeID      int64 `json:"code_id"`
+	RiskLevelID int64 `json:"risk_level_id"`
+	Sort        int64 `json:"sort"`
+}
+
+type CodeStation struct {
+	CodeID     int64 `json:"code_id"`
+	LocationID int64 `json:"location_id"`
+	StationID  int64 `json:"station_id"`
+	Sort       int64 `json:"sort"`
+}
+
 type Contact struct {
 	ID           int64  `json:"id"`
 	Code         string `json:"code"`
 	Name         string `json:"name"`
 	DepartmentID *int64 `json:"department_id"`
+	StationID    *int64 `json:"station_id"`
+	OrgType      string `json:"org_type"`
+	Organization string `json:"organization"`
 	Phone        string `json:"phone"`
 	PhoneIssue   string `json:"phone_issue"`
 	IsActive     int64  `json:"is_active"`

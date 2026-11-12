@@ -11,14 +11,16 @@ import (
 )
 
 const addCallParty = `-- name: AddCallParty :exec
-INSERT INTO call_parties (call_id, pos, contact_id, contact_code) VALUES (?, ?, ?, ?)
+INSERT INTO call_parties (call_id, pos, contact_id, contact_code, response, responded_at) VALUES (?, ?, ?, ?, ?, ?)
 `
 
 type AddCallPartyParams struct {
-	CallID      int64  `json:"call_id"`
-	Pos         int64  `json:"pos"`
-	ContactID   *int64 `json:"contact_id"`
-	ContactCode string `json:"contact_code"`
+	CallID      int64   `json:"call_id"`
+	Pos         int64   `json:"pos"`
+	ContactID   *int64  `json:"contact_id"`
+	ContactCode string  `json:"contact_code"`
+	Response    string  `json:"response"`
+	RespondedAt *string `json:"responded_at"`
 }
 
 func (q *Queries) AddCallParty(ctx context.Context, arg AddCallPartyParams) error {
@@ -27,6 +29,8 @@ func (q *Queries) AddCallParty(ctx context.Context, arg AddCallPartyParams) erro
 		arg.Pos,
 		arg.ContactID,
 		arg.ContactCode,
+		arg.Response,
+		arg.RespondedAt,
 	)
 	return err
 }
@@ -90,60 +94,74 @@ func (q *Queries) CountCallsByStatus(ctx context.Context) ([]CountCallsByStatusR
 
 const createCall = `-- name: CreateCall :one
 INSERT INTO calls (
-  called_at, officer_user_id, writer_user_id, channel_id, caller_contact_id, caller_code,
-  case_code_id, case_code, risk_level_id, location_id, shift_id, status, malik_ref, call_log, notes,
-  started_at, closed_at, duration_sec, source, legacy_id, created_at, updated_at
+  called_at, call_type_id, officer_user_id, writer_user_id, channel_id, caller_contact_id, caller_code,
+  code_id, code, initial_code_id, risk_level_id, location_id, site, latitude, longitude, shift_id,
+  status, malik_ref, notes, started_at, acknowledged_at, in_progress_at, closed_at, duration_sec,
+  source, legacy_id, created_at, updated_at
 ) VALUES (
-  ?1, ?2, ?3, ?4, ?5, ?6,
-  ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
-  ?16, ?17, ?18, ?19, ?20, ?21, ?22
+  ?1, ?2, ?3, ?4, ?5, ?6, ?7,
+  ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
+  ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24,
+  ?25, ?26, ?27, ?28
 )
 RETURNING id
 `
 
 type CreateCallParams struct {
-	CalledAt        string  `json:"called_at"`
-	OfficerUserID   int64   `json:"officer_user_id"`
-	WriterUserID    int64   `json:"writer_user_id"`
-	ChannelID       *int64  `json:"channel_id"`
-	CallerContactID *int64  `json:"caller_contact_id"`
-	CallerCode      string  `json:"caller_code"`
-	CaseCodeID      *int64  `json:"case_code_id"`
-	CaseCode        string  `json:"case_code"`
-	RiskLevelID     *int64  `json:"risk_level_id"`
-	LocationID      int64   `json:"location_id"`
-	ShiftID         *int64  `json:"shift_id"`
-	Status          string  `json:"status"`
-	MalikRef        string  `json:"malik_ref"`
-	CallLog         string  `json:"call_log"`
-	Notes           string  `json:"notes"`
-	StartedAt       *string `json:"started_at"`
-	ClosedAt        *string `json:"closed_at"`
-	DurationSec     *int64  `json:"duration_sec"`
-	Source          string  `json:"source"`
-	LegacyID        string  `json:"legacy_id"`
-	CreatedAt       string  `json:"created_at"`
-	UpdatedAt       string  `json:"updated_at"`
+	CalledAt        string   `json:"called_at"`
+	CallTypeID      int64    `json:"call_type_id"`
+	OfficerUserID   int64    `json:"officer_user_id"`
+	WriterUserID    int64    `json:"writer_user_id"`
+	ChannelID       *int64   `json:"channel_id"`
+	CallerContactID *int64   `json:"caller_contact_id"`
+	CallerCode      string   `json:"caller_code"`
+	CodeID          *int64   `json:"code_id"`
+	Code            string   `json:"code"`
+	InitialCodeID   *int64   `json:"initial_code_id"`
+	RiskLevelID     *int64   `json:"risk_level_id"`
+	LocationID      *int64   `json:"location_id"`
+	Site            string   `json:"site"`
+	Latitude        *float64 `json:"latitude"`
+	Longitude       *float64 `json:"longitude"`
+	ShiftID         *int64   `json:"shift_id"`
+	Status          string   `json:"status"`
+	MalikRef        string   `json:"malik_ref"`
+	Notes           string   `json:"notes"`
+	StartedAt       *string  `json:"started_at"`
+	AcknowledgedAt  *string  `json:"acknowledged_at"`
+	InProgressAt    *string  `json:"in_progress_at"`
+	ClosedAt        *string  `json:"closed_at"`
+	DurationSec     *int64   `json:"duration_sec"`
+	Source          string   `json:"source"`
+	LegacyID        string   `json:"legacy_id"`
+	CreatedAt       string   `json:"created_at"`
+	UpdatedAt       string   `json:"updated_at"`
 }
 
 func (q *Queries) CreateCall(ctx context.Context, arg CreateCallParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, createCall,
 		arg.CalledAt,
+		arg.CallTypeID,
 		arg.OfficerUserID,
 		arg.WriterUserID,
 		arg.ChannelID,
 		arg.CallerContactID,
 		arg.CallerCode,
-		arg.CaseCodeID,
-		arg.CaseCode,
+		arg.CodeID,
+		arg.Code,
+		arg.InitialCodeID,
 		arg.RiskLevelID,
 		arg.LocationID,
+		arg.Site,
+		arg.Latitude,
+		arg.Longitude,
 		arg.ShiftID,
 		arg.Status,
 		arg.MalikRef,
-		arg.CallLog,
 		arg.Notes,
 		arg.StartedAt,
+		arg.AcknowledgedAt,
+		arg.InProgressAt,
 		arg.ClosedAt,
 		arg.DurationSec,
 		arg.Source,
@@ -174,55 +192,87 @@ func (q *Queries) DeleteCallStations(ctx context.Context, callID int64) error {
 	return err
 }
 
+const deleteNote = `-- name: DeleteNote :execrows
+DELETE FROM call_events WHERE id = ? AND call_id = ? AND user_id = ? AND kind = 'note'
+`
+
+type DeleteNoteParams struct {
+	ID     int64 `json:"id"`
+	CallID int64 `json:"call_id"`
+	UserID int64 `json:"user_id"`
+}
+
+func (q *Queries) DeleteNote(ctx context.Context, arg DeleteNoteParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteNote, arg.ID, arg.CallID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getCallView = `-- name: GetCallView :one
-SELECT c.id, c.called_at, c.officer_user_id, ou.display_name AS officer_name,
-       c.writer_user_id, wu.display_name AS writer_name,
+SELECT c.id, c.called_at, c.call_type_id, t.code AS call_type_code, t.name_ar AS call_type,
+       c.officer_user_id, ou.display_name AS officer_name, c.writer_user_id, wu.display_name AS writer_name,
        CAST(COALESCE(ch.name, '') AS TEXT) AS channel,
        c.caller_code, CAST(COALESCE(cc.name, '') AS TEXT) AS caller_name, CAST(COALESCE(cd.name, '') AS TEXT) AS caller_dept,
-       c.case_code, CAST(COALESCE(k.description, '') AS TEXT) AS case_desc, CAST(COALESCE(kt.name_ar, '') AS TEXT) AS case_type,
+       c.code, CAST(COALESCE(k.key, '') AS TEXT) AS code_key, CAST(COALESCE(k.description, '') AS TEXT) AS code_desc,
+       CAST(COALESCE(kc.name_ar, '') AS TEXT) AS category, CAST(COALESCE(ik.code, '') AS TEXT) AS initial_code,
        CAST(COALESCE(r.label_ar, '') AS TEXT) AS risk_label, r.severity AS risk_severity,
-       l.name_ar AS location, CAST(COALESCE(sh.name_ar, '') AS TEXT) AS shift,
-       c.status, c.malik_ref, c.call_log, c.notes, c.closed_at, c.duration_sec, c.created_at, c.updated_at
+       CAST(COALESCE(l.name_ar, '') AS TEXT) AS location, c.site, c.latitude, c.longitude,
+       CAST(COALESCE(sh.name_ar, '') AS TEXT) AS shift,
+       c.status, c.malik_ref, c.notes, c.acknowledged_at, c.in_progress_at, c.closed_at, c.duration_sec,
+       c.created_at, c.updated_at
 FROM calls c
+JOIN call_types t ON t.id = c.call_type_id
 JOIN users ou ON ou.id = c.officer_user_id
 JOIN users wu ON wu.id = c.writer_user_id
-JOIN locations l ON l.id = c.location_id
+LEFT JOIN locations l ON l.id = c.location_id
 LEFT JOIN channels ch ON ch.id = c.channel_id
 LEFT JOIN contacts cc ON cc.id = c.caller_contact_id
 LEFT JOIN departments cd ON cd.id = cc.department_id
-LEFT JOIN case_codes k ON k.id = c.case_code_id
-LEFT JOIN case_types kt ON kt.id = k.case_type_id
+LEFT JOIN codes k ON k.id = c.code_id
+LEFT JOIN code_categories kc ON kc.id = k.category_id
+LEFT JOIN codes ik ON ik.id = c.initial_code_id
 LEFT JOIN risk_levels r ON r.id = c.risk_level_id
 LEFT JOIN shifts sh ON sh.id = c.shift_id
 WHERE c.id = ? AND c.deleted_at IS NULL
 `
 
 type GetCallViewRow struct {
-	ID            int64   `json:"id"`
-	CalledAt      string  `json:"called_at"`
-	OfficerUserID int64   `json:"officer_user_id"`
-	OfficerName   string  `json:"officer_name"`
-	WriterUserID  int64   `json:"writer_user_id"`
-	WriterName    string  `json:"writer_name"`
-	Channel       string  `json:"channel"`
-	CallerCode    string  `json:"caller_code"`
-	CallerName    string  `json:"caller_name"`
-	CallerDept    string  `json:"caller_dept"`
-	CaseCode      string  `json:"case_code"`
-	CaseDesc      string  `json:"case_desc"`
-	CaseType      string  `json:"case_type"`
-	RiskLabel     string  `json:"risk_label"`
-	RiskSeverity  *int64  `json:"risk_severity"`
-	Location      string  `json:"location"`
-	Shift         string  `json:"shift"`
-	Status        string  `json:"status"`
-	MalikRef      string  `json:"malik_ref"`
-	CallLog       string  `json:"call_log"`
-	Notes         string  `json:"notes"`
-	ClosedAt      *string `json:"closed_at"`
-	DurationSec   *int64  `json:"duration_sec"`
-	CreatedAt     string  `json:"created_at"`
-	UpdatedAt     string  `json:"updated_at"`
+	ID             int64    `json:"id"`
+	CalledAt       string   `json:"called_at"`
+	CallTypeID     int64    `json:"call_type_id"`
+	CallTypeCode   string   `json:"call_type_code"`
+	CallType       string   `json:"call_type"`
+	OfficerUserID  int64    `json:"officer_user_id"`
+	OfficerName    string   `json:"officer_name"`
+	WriterUserID   int64    `json:"writer_user_id"`
+	WriterName     string   `json:"writer_name"`
+	Channel        string   `json:"channel"`
+	CallerCode     string   `json:"caller_code"`
+	CallerName     string   `json:"caller_name"`
+	CallerDept     string   `json:"caller_dept"`
+	Code           string   `json:"code"`
+	CodeKey        string   `json:"code_key"`
+	CodeDesc       string   `json:"code_desc"`
+	Category       string   `json:"category"`
+	InitialCode    string   `json:"initial_code"`
+	RiskLabel      string   `json:"risk_label"`
+	RiskSeverity   *int64   `json:"risk_severity"`
+	Location       string   `json:"location"`
+	Site           string   `json:"site"`
+	Latitude       *float64 `json:"latitude"`
+	Longitude      *float64 `json:"longitude"`
+	Shift          string   `json:"shift"`
+	Status         string   `json:"status"`
+	MalikRef       string   `json:"malik_ref"`
+	Notes          string   `json:"notes"`
+	AcknowledgedAt *string  `json:"acknowledged_at"`
+	InProgressAt   *string  `json:"in_progress_at"`
+	ClosedAt       *string  `json:"closed_at"`
+	DurationSec    *int64   `json:"duration_sec"`
+	CreatedAt      string   `json:"created_at"`
+	UpdatedAt      string   `json:"updated_at"`
 }
 
 func (q *Queries) GetCallView(ctx context.Context, id int64) (GetCallViewRow, error) {
@@ -231,6 +281,9 @@ func (q *Queries) GetCallView(ctx context.Context, id int64) (GetCallViewRow, er
 	err := row.Scan(
 		&i.ID,
 		&i.CalledAt,
+		&i.CallTypeID,
+		&i.CallTypeCode,
+		&i.CallType,
 		&i.OfficerUserID,
 		&i.OfficerName,
 		&i.WriterUserID,
@@ -239,17 +292,23 @@ func (q *Queries) GetCallView(ctx context.Context, id int64) (GetCallViewRow, er
 		&i.CallerCode,
 		&i.CallerName,
 		&i.CallerDept,
-		&i.CaseCode,
-		&i.CaseDesc,
-		&i.CaseType,
+		&i.Code,
+		&i.CodeKey,
+		&i.CodeDesc,
+		&i.Category,
+		&i.InitialCode,
 		&i.RiskLabel,
 		&i.RiskSeverity,
 		&i.Location,
+		&i.Site,
+		&i.Latitude,
+		&i.Longitude,
 		&i.Shift,
 		&i.Status,
 		&i.MalikRef,
-		&i.CallLog,
 		&i.Notes,
+		&i.AcknowledgedAt,
+		&i.InProgressAt,
 		&i.ClosedAt,
 		&i.DurationSec,
 		&i.CreatedAt,
@@ -276,6 +335,33 @@ func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) error 
 		arg.UserID,
 		arg.CallID,
 		arg.Action,
+		arg.Detail,
+	)
+	return err
+}
+
+const insertEvent = `-- name: InsertEvent :exec
+INSERT INTO call_events (call_id, at, kind, user_id, contact_code, station_id, detail) VALUES (?, ?, ?, ?, ?, ?, ?)
+`
+
+type InsertEventParams struct {
+	CallID      int64  `json:"call_id"`
+	At          string `json:"at"`
+	Kind        string `json:"kind"`
+	UserID      int64  `json:"user_id"`
+	ContactCode string `json:"contact_code"`
+	StationID   *int64 `json:"station_id"`
+	Detail      string `json:"detail"`
+}
+
+func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) error {
+	_, err := q.db.ExecContext(ctx, insertEvent,
+		arg.CallID,
+		arg.At,
+		arg.Kind,
+		arg.UserID,
+		arg.ContactCode,
+		arg.StationID,
 		arg.Detail,
 	)
 	return err
@@ -423,45 +509,53 @@ func (q *Queries) ListCallStations(ctx context.Context, callID int64) ([]ListCal
 }
 
 const listCallViews = `-- name: ListCallViews :many
-SELECT c.id, c.called_at, c.officer_user_id, ou.display_name AS officer_name,
-       c.writer_user_id, wu.display_name AS writer_name,
+SELECT c.id, c.called_at, c.call_type_id, t.code AS call_type_code, t.name_ar AS call_type,
+       c.officer_user_id, ou.display_name AS officer_name, c.writer_user_id, wu.display_name AS writer_name,
        CAST(COALESCE(ch.name, '') AS TEXT) AS channel,
        c.caller_code, CAST(COALESCE(cc.name, '') AS TEXT) AS caller_name, CAST(COALESCE(cd.name, '') AS TEXT) AS caller_dept,
-       c.case_code, CAST(COALESCE(k.description, '') AS TEXT) AS case_desc, CAST(COALESCE(kt.name_ar, '') AS TEXT) AS case_type,
+       c.code, CAST(COALESCE(k.key, '') AS TEXT) AS code_key, CAST(COALESCE(k.description, '') AS TEXT) AS code_desc,
+       CAST(COALESCE(kc.name_ar, '') AS TEXT) AS category, CAST(COALESCE(ik.code, '') AS TEXT) AS initial_code,
        CAST(COALESCE(r.label_ar, '') AS TEXT) AS risk_label, r.severity AS risk_severity,
-       l.name_ar AS location, CAST(COALESCE(sh.name_ar, '') AS TEXT) AS shift,
-       c.status, c.malik_ref, c.call_log, c.notes, c.closed_at, c.duration_sec, c.created_at, c.updated_at
+       CAST(COALESCE(l.name_ar, '') AS TEXT) AS location, c.site, c.latitude, c.longitude,
+       CAST(COALESCE(sh.name_ar, '') AS TEXT) AS shift,
+       c.status, c.malik_ref, c.notes, c.acknowledged_at, c.in_progress_at, c.closed_at, c.duration_sec,
+       c.created_at, c.updated_at
 FROM calls c
+JOIN call_types t ON t.id = c.call_type_id
 JOIN users ou ON ou.id = c.officer_user_id
 JOIN users wu ON wu.id = c.writer_user_id
-JOIN locations l ON l.id = c.location_id
+LEFT JOIN locations l ON l.id = c.location_id
 LEFT JOIN channels ch ON ch.id = c.channel_id
 LEFT JOIN contacts cc ON cc.id = c.caller_contact_id
 LEFT JOIN departments cd ON cd.id = cc.department_id
-LEFT JOIN case_codes k ON k.id = c.case_code_id
-LEFT JOIN case_types kt ON kt.id = k.case_type_id
+LEFT JOIN codes k ON k.id = c.code_id
+LEFT JOIN code_categories kc ON kc.id = k.category_id
+LEFT JOIN codes ik ON ik.id = c.initial_code_id
 LEFT JOIN risk_levels r ON r.id = c.risk_level_id
 LEFT JOIN shifts sh ON sh.id = c.shift_id
 WHERE c.deleted_at IS NULL
-  AND (CAST(?1 AS TEXT) = '' OR c.status = ?1)
-  AND (CAST(?2 AS INTEGER) = 0 OR c.officer_user_id = ?2)
-  AND (CAST(?3 AS TEXT) = '' OR c.called_at >= ?3)
-  AND (CAST(?4 AS TEXT) = '' OR c.called_at < ?4)
-  AND (CAST(?5 AS TEXT) = ''
-       OR CAST(c.id AS TEXT) = ?5
-       OR c.caller_code LIKE '%' || ?5 || '%'
-       OR c.case_code LIKE '%' || ?5 || '%'
-       OR k.description LIKE '%' || ?5 || '%'
-       OR c.call_log LIKE '%' || ?5 || '%'
-       OR c.notes LIKE '%' || ?5 || '%'
-       OR c.malik_ref = ?5
-       OR EXISTS (SELECT 1 FROM call_parties p WHERE p.call_id = c.id AND p.contact_code LIKE '%' || ?5 || '%'))
+  AND (CAST(?1 AS TEXT) = '' OR c.status = ?1 OR (?1 = 'active' AND c.status <> 'closed'))
+  AND (CAST(?2 AS TEXT) = '' OR t.code = ?2)
+  AND (CAST(?3 AS INTEGER) = 0 OR c.officer_user_id = ?3)
+  AND (CAST(?4 AS TEXT) = '' OR c.called_at >= ?4)
+  AND (CAST(?5 AS TEXT) = '' OR c.called_at < ?5)
+  AND (CAST(?6 AS TEXT) = ''
+       OR CAST(c.id AS TEXT) = ?6
+       OR c.caller_code LIKE '%' || ?6 || '%'
+       OR c.code LIKE '%' || ?6 || '%'
+       OR k.description LIKE '%' || ?6 || '%'
+       OR c.site LIKE '%' || ?6 || '%'
+       OR c.notes LIKE '%' || ?6 || '%'
+       OR c.malik_ref = ?6
+       OR EXISTS (SELECT 1 FROM call_parties p WHERE p.call_id = c.id AND p.contact_code LIKE '%' || ?6 || '%')
+       OR EXISTS (SELECT 1 FROM call_events e WHERE e.call_id = c.id AND e.kind = 'note' AND e.detail LIKE '%' || ?6 || '%'))
 ORDER BY c.called_at DESC, c.id DESC
-LIMIT ?6
+LIMIT ?7
 `
 
 type ListCallViewsParams struct {
 	Status    string `json:"status"`
+	CallType  string `json:"call_type"`
 	OfficerID int64  `json:"officer_id"`
 	DateFrom  string `json:"date_from"`
 	DateTo    string `json:"date_to"`
@@ -470,36 +564,46 @@ type ListCallViewsParams struct {
 }
 
 type ListCallViewsRow struct {
-	ID            int64   `json:"id"`
-	CalledAt      string  `json:"called_at"`
-	OfficerUserID int64   `json:"officer_user_id"`
-	OfficerName   string  `json:"officer_name"`
-	WriterUserID  int64   `json:"writer_user_id"`
-	WriterName    string  `json:"writer_name"`
-	Channel       string  `json:"channel"`
-	CallerCode    string  `json:"caller_code"`
-	CallerName    string  `json:"caller_name"`
-	CallerDept    string  `json:"caller_dept"`
-	CaseCode      string  `json:"case_code"`
-	CaseDesc      string  `json:"case_desc"`
-	CaseType      string  `json:"case_type"`
-	RiskLabel     string  `json:"risk_label"`
-	RiskSeverity  *int64  `json:"risk_severity"`
-	Location      string  `json:"location"`
-	Shift         string  `json:"shift"`
-	Status        string  `json:"status"`
-	MalikRef      string  `json:"malik_ref"`
-	CallLog       string  `json:"call_log"`
-	Notes         string  `json:"notes"`
-	ClosedAt      *string `json:"closed_at"`
-	DurationSec   *int64  `json:"duration_sec"`
-	CreatedAt     string  `json:"created_at"`
-	UpdatedAt     string  `json:"updated_at"`
+	ID             int64    `json:"id"`
+	CalledAt       string   `json:"called_at"`
+	CallTypeID     int64    `json:"call_type_id"`
+	CallTypeCode   string   `json:"call_type_code"`
+	CallType       string   `json:"call_type"`
+	OfficerUserID  int64    `json:"officer_user_id"`
+	OfficerName    string   `json:"officer_name"`
+	WriterUserID   int64    `json:"writer_user_id"`
+	WriterName     string   `json:"writer_name"`
+	Channel        string   `json:"channel"`
+	CallerCode     string   `json:"caller_code"`
+	CallerName     string   `json:"caller_name"`
+	CallerDept     string   `json:"caller_dept"`
+	Code           string   `json:"code"`
+	CodeKey        string   `json:"code_key"`
+	CodeDesc       string   `json:"code_desc"`
+	Category       string   `json:"category"`
+	InitialCode    string   `json:"initial_code"`
+	RiskLabel      string   `json:"risk_label"`
+	RiskSeverity   *int64   `json:"risk_severity"`
+	Location       string   `json:"location"`
+	Site           string   `json:"site"`
+	Latitude       *float64 `json:"latitude"`
+	Longitude      *float64 `json:"longitude"`
+	Shift          string   `json:"shift"`
+	Status         string   `json:"status"`
+	MalikRef       string   `json:"malik_ref"`
+	Notes          string   `json:"notes"`
+	AcknowledgedAt *string  `json:"acknowledged_at"`
+	InProgressAt   *string  `json:"in_progress_at"`
+	ClosedAt       *string  `json:"closed_at"`
+	DurationSec    *int64   `json:"duration_sec"`
+	CreatedAt      string   `json:"created_at"`
+	UpdatedAt      string   `json:"updated_at"`
 }
 
 func (q *Queries) ListCallViews(ctx context.Context, arg ListCallViewsParams) ([]ListCallViewsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listCallViews,
 		arg.Status,
+		arg.CallType,
 		arg.OfficerID,
 		arg.DateFrom,
 		arg.DateTo,
@@ -516,6 +620,9 @@ func (q *Queries) ListCallViews(ctx context.Context, arg ListCallViewsParams) ([
 		if err := rows.Scan(
 			&i.ID,
 			&i.CalledAt,
+			&i.CallTypeID,
+			&i.CallTypeCode,
+			&i.CallType,
 			&i.OfficerUserID,
 			&i.OfficerName,
 			&i.WriterUserID,
@@ -524,17 +631,23 @@ func (q *Queries) ListCallViews(ctx context.Context, arg ListCallViewsParams) ([
 			&i.CallerCode,
 			&i.CallerName,
 			&i.CallerDept,
-			&i.CaseCode,
-			&i.CaseDesc,
-			&i.CaseType,
+			&i.Code,
+			&i.CodeKey,
+			&i.CodeDesc,
+			&i.Category,
+			&i.InitialCode,
 			&i.RiskLabel,
 			&i.RiskSeverity,
 			&i.Location,
+			&i.Site,
+			&i.Latitude,
+			&i.Longitude,
 			&i.Shift,
 			&i.Status,
 			&i.MalikRef,
-			&i.CallLog,
 			&i.Notes,
+			&i.AcknowledgedAt,
+			&i.InProgressAt,
 			&i.ClosedAt,
 			&i.DurationSec,
 			&i.CreatedAt,
@@ -553,47 +666,57 @@ func (q *Queries) ListCallViews(ctx context.Context, arg ListCallViewsParams) ([
 	return items, nil
 }
 
-const listNetworkEvents = `-- name: ListNetworkEvents :many
-SELECT c.id, c.called_at, c.caller_code, CAST(COALESCE(cc.name, '') AS TEXT) AS caller_name,
-       CAST(COALESCE(cd.name, '') AS TEXT) AS caller_dept, c.case_code
-FROM calls c
-LEFT JOIN contacts cc ON cc.id = c.caller_contact_id
-LEFT JOIN departments cd ON cd.id = cc.department_id
-WHERE c.deleted_at IS NULL AND c.case_code IN (?1, ?2) AND c.called_at >= ?3
-ORDER BY c.called_at DESC, c.id DESC
+const listEventsForCalls = `-- name: ListEventsForCalls :many
+SELECT e.id, e.call_id, e.at, e.kind, e.user_id, u.display_name AS user_name, e.contact_code,
+       CAST(COALESCE(st.name_ar, '') AS TEXT) AS station, e.detail
+FROM call_events e
+JOIN users u ON u.id = e.user_id
+LEFT JOIN stations st ON st.id = e.station_id
+WHERE e.call_id IN (/*SLICE:ids*/?)
+ORDER BY e.call_id, e.at, e.id
 `
 
-type ListNetworkEventsParams struct {
-	CodeIn  string `json:"code_in"`
-	CodeOut string `json:"code_out"`
-	Since   string `json:"since"`
+type ListEventsForCallsRow struct {
+	ID          int64  `json:"id"`
+	CallID      int64  `json:"call_id"`
+	At          string `json:"at"`
+	Kind        string `json:"kind"`
+	UserID      int64  `json:"user_id"`
+	UserName    string `json:"user_name"`
+	ContactCode string `json:"contact_code"`
+	Station     string `json:"station"`
+	Detail      string `json:"detail"`
 }
 
-type ListNetworkEventsRow struct {
-	ID         int64  `json:"id"`
-	CalledAt   string `json:"called_at"`
-	CallerCode string `json:"caller_code"`
-	CallerName string `json:"caller_name"`
-	CallerDept string `json:"caller_dept"`
-	CaseCode   string `json:"case_code"`
-}
-
-func (q *Queries) ListNetworkEvents(ctx context.Context, arg ListNetworkEventsParams) ([]ListNetworkEventsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listNetworkEvents, arg.CodeIn, arg.CodeOut, arg.Since)
+func (q *Queries) ListEventsForCalls(ctx context.Context, ids []int64) ([]ListEventsForCallsRow, error) {
+	query := listEventsForCalls
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListNetworkEventsRow{}
+	items := []ListEventsForCallsRow{}
 	for rows.Next() {
-		var i ListNetworkEventsRow
+		var i ListEventsForCallsRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.CalledAt,
-			&i.CallerCode,
-			&i.CallerName,
-			&i.CallerDept,
-			&i.CaseCode,
+			&i.CallID,
+			&i.At,
+			&i.Kind,
+			&i.UserID,
+			&i.UserName,
+			&i.ContactCode,
+			&i.Station,
+			&i.Detail,
 		); err != nil {
 			return nil, err
 		}
@@ -609,8 +732,8 @@ func (q *Queries) ListNetworkEvents(ctx context.Context, arg ListNetworkEventsPa
 }
 
 const listPartiesForCalls = `-- name: ListPartiesForCalls :many
-SELECT p.call_id, p.pos, p.contact_code, CAST(COALESCE(ct.name, '') AS TEXT) AS contact_name,
-       CAST(COALESCE(d.name, '') AS TEXT) AS department
+SELECT p.call_id, p.pos, p.contact_code, p.response, p.responded_at,
+       CAST(COALESCE(ct.name, '') AS TEXT) AS contact_name, CAST(COALESCE(d.name, '') AS TEXT) AS department
 FROM call_parties p
 LEFT JOIN contacts ct ON ct.id = p.contact_id
 LEFT JOIN departments d ON d.id = ct.department_id
@@ -619,11 +742,13 @@ ORDER BY p.call_id, p.pos
 `
 
 type ListPartiesForCallsRow struct {
-	CallID      int64  `json:"call_id"`
-	Pos         int64  `json:"pos"`
-	ContactCode string `json:"contact_code"`
-	ContactName string `json:"contact_name"`
-	Department  string `json:"department"`
+	CallID      int64   `json:"call_id"`
+	Pos         int64   `json:"pos"`
+	ContactCode string  `json:"contact_code"`
+	Response    string  `json:"response"`
+	RespondedAt *string `json:"responded_at"`
+	ContactName string  `json:"contact_name"`
+	Department  string  `json:"department"`
 }
 
 func (q *Queries) ListPartiesForCalls(ctx context.Context, ids []int64) ([]ListPartiesForCallsRow, error) {
@@ -649,6 +774,8 @@ func (q *Queries) ListPartiesForCalls(ctx context.Context, ids []int64) ([]ListP
 			&i.CallID,
 			&i.Pos,
 			&i.ContactCode,
+			&i.Response,
+			&i.RespondedAt,
 			&i.ContactName,
 			&i.Department,
 		); err != nil {
@@ -663,6 +790,85 @@ func (q *Queries) ListPartiesForCalls(ctx context.Context, ids []int64) ([]ListP
 		return nil, err
 	}
 	return items, nil
+}
+
+const listUnitStatusCalls = `-- name: ListUnitStatusCalls :many
+SELECT c.id, c.called_at, c.caller_code, CAST(COALESCE(cc.name, '') AS TEXT) AS caller_name,
+       CAST(COALESCE(cd.name, '') AS TEXT) AS caller_dept, k.key AS status_key, k.description AS status_desc
+FROM calls c
+JOIN call_types t ON t.id = c.call_type_id
+JOIN codes k ON k.id = c.code_id
+LEFT JOIN contacts cc ON cc.id = c.caller_contact_id
+LEFT JOIN departments cd ON cd.id = cc.department_id
+WHERE c.deleted_at IS NULL AND t.code = ?1 AND c.caller_code <> '' AND c.called_at >= ?2
+ORDER BY c.called_at DESC, c.id DESC
+`
+
+type ListUnitStatusCallsParams struct {
+	TypeCode string `json:"type_code"`
+	Since    string `json:"since"`
+}
+
+type ListUnitStatusCallsRow struct {
+	ID         int64  `json:"id"`
+	CalledAt   string `json:"called_at"`
+	CallerCode string `json:"caller_code"`
+	CallerName string `json:"caller_name"`
+	CallerDept string `json:"caller_dept"`
+	StatusKey  string `json:"status_key"`
+	StatusDesc string `json:"status_desc"`
+}
+
+func (q *Queries) ListUnitStatusCalls(ctx context.Context, arg ListUnitStatusCallsParams) ([]ListUnitStatusCallsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUnitStatusCalls, arg.TypeCode, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUnitStatusCallsRow{}
+	for rows.Next() {
+		var i ListUnitStatusCallsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CalledAt,
+			&i.CallerCode,
+			&i.CallerName,
+			&i.CallerDept,
+			&i.StatusKey,
+			&i.StatusDesc,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setCallGeo = `-- name: SetCallGeo :exec
+UPDATE calls SET latitude = ?, longitude = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL
+`
+
+type SetCallGeoParams struct {
+	Latitude  *float64 `json:"latitude"`
+	Longitude *float64 `json:"longitude"`
+	UpdatedAt string   `json:"updated_at"`
+	ID        int64    `json:"id"`
+}
+
+func (q *Queries) SetCallGeo(ctx context.Context, arg SetCallGeoParams) error {
+	_, err := q.db.ExecContext(ctx, setCallGeo,
+		arg.Latitude,
+		arg.Longitude,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	return err
 }
 
 const softDeleteCall = `-- name: SoftDeleteCall :exec
@@ -681,53 +887,87 @@ func (q *Queries) SoftDeleteCall(ctx context.Context, arg SoftDeleteCallParams) 
 
 const updateCall = `-- name: UpdateCall :exec
 UPDATE calls SET
-  called_at = ?1, officer_user_id = ?2, channel_id = ?3,
-  caller_contact_id = ?4, caller_code = ?5,
-  case_code_id = ?6, case_code = ?7, risk_level_id = ?8,
-  location_id = ?9, shift_id = ?10, status = ?11, malik_ref = ?12,
-  call_log = ?13, notes = ?14, closed_at = ?15, updated_at = ?16
-WHERE id = ?17 AND deleted_at IS NULL
+  called_at = ?1, call_type_id = ?2, officer_user_id = ?3, channel_id = ?4,
+  caller_contact_id = ?5, caller_code = ?6, code_id = ?7, code = ?8,
+  risk_level_id = ?9, location_id = ?10, site = ?11, latitude = ?12, longitude = ?13,
+  shift_id = ?14, status = ?15, malik_ref = ?16, notes = ?17,
+  acknowledged_at = ?18, in_progress_at = ?19, closed_at = ?20, updated_at = ?21
+WHERE id = ?22 AND deleted_at IS NULL
 `
 
 type UpdateCallParams struct {
-	CalledAt        string  `json:"called_at"`
-	OfficerUserID   int64   `json:"officer_user_id"`
-	ChannelID       *int64  `json:"channel_id"`
-	CallerContactID *int64  `json:"caller_contact_id"`
-	CallerCode      string  `json:"caller_code"`
-	CaseCodeID      *int64  `json:"case_code_id"`
-	CaseCode        string  `json:"case_code"`
-	RiskLevelID     *int64  `json:"risk_level_id"`
-	LocationID      int64   `json:"location_id"`
-	ShiftID         *int64  `json:"shift_id"`
-	Status          string  `json:"status"`
-	MalikRef        string  `json:"malik_ref"`
-	CallLog         string  `json:"call_log"`
-	Notes           string  `json:"notes"`
-	ClosedAt        *string `json:"closed_at"`
-	UpdatedAt       string  `json:"updated_at"`
-	ID              int64   `json:"id"`
+	CalledAt        string   `json:"called_at"`
+	CallTypeID      int64    `json:"call_type_id"`
+	OfficerUserID   int64    `json:"officer_user_id"`
+	ChannelID       *int64   `json:"channel_id"`
+	CallerContactID *int64   `json:"caller_contact_id"`
+	CallerCode      string   `json:"caller_code"`
+	CodeID          *int64   `json:"code_id"`
+	Code            string   `json:"code"`
+	RiskLevelID     *int64   `json:"risk_level_id"`
+	LocationID      *int64   `json:"location_id"`
+	Site            string   `json:"site"`
+	Latitude        *float64 `json:"latitude"`
+	Longitude       *float64 `json:"longitude"`
+	ShiftID         *int64   `json:"shift_id"`
+	Status          string   `json:"status"`
+	MalikRef        string   `json:"malik_ref"`
+	Notes           string   `json:"notes"`
+	AcknowledgedAt  *string  `json:"acknowledged_at"`
+	InProgressAt    *string  `json:"in_progress_at"`
+	ClosedAt        *string  `json:"closed_at"`
+	UpdatedAt       string   `json:"updated_at"`
+	ID              int64    `json:"id"`
 }
 
 func (q *Queries) UpdateCall(ctx context.Context, arg UpdateCallParams) error {
 	_, err := q.db.ExecContext(ctx, updateCall,
 		arg.CalledAt,
+		arg.CallTypeID,
 		arg.OfficerUserID,
 		arg.ChannelID,
 		arg.CallerContactID,
 		arg.CallerCode,
-		arg.CaseCodeID,
-		arg.CaseCode,
+		arg.CodeID,
+		arg.Code,
 		arg.RiskLevelID,
 		arg.LocationID,
+		arg.Site,
+		arg.Latitude,
+		arg.Longitude,
 		arg.ShiftID,
 		arg.Status,
 		arg.MalikRef,
-		arg.CallLog,
 		arg.Notes,
+		arg.AcknowledgedAt,
+		arg.InProgressAt,
 		arg.ClosedAt,
 		arg.UpdatedAt,
 		arg.ID,
 	)
 	return err
+}
+
+const updateNote = `-- name: UpdateNote :execrows
+UPDATE call_events SET detail = ? WHERE id = ? AND call_id = ? AND user_id = ? AND kind = 'note'
+`
+
+type UpdateNoteParams struct {
+	Detail string `json:"detail"`
+	ID     int64  `json:"id"`
+	CallID int64  `json:"call_id"`
+	UserID int64  `json:"user_id"`
+}
+
+func (q *Queries) UpdateNote(ctx context.Context, arg UpdateNoteParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateNote,
+		arg.Detail,
+		arg.ID,
+		arg.CallID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

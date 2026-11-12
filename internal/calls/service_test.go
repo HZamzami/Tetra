@@ -18,7 +18,14 @@ import (
 	"tetra/internal/directory"
 )
 
-func setup(t *testing.T) (*calls.Service, *db.DB, gen.User, gen.User) {
+type env struct {
+	svc             *calls.Service
+	d               *db.DB
+	writer, officer gen.User
+	now             time.Time
+}
+
+func setup(t *testing.T) *env {
 	t.Helper()
 	ctx := context.Background()
 	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "t.db"))
@@ -40,141 +47,243 @@ func setup(t *testing.T) (*calls.Service, *db.DB, gen.User, gen.User) {
 		}
 		return x
 	}
-	svc := calls.NewService(d, dir, time.UTC)
-	return svc, d, mk("writer", "راني جمل"), mk("officer", "عماد نجدية")
+	e := &env{d: d, writer: mk("writer", "راني جمل"), officer: mk("officer", "عماد نجدية")}
+	e.now = time.Date(2026, 6, 4, 23, 30, 0, 0, clock.Loc)
+	e.svc = calls.NewService(d, dir, clock.Loc)
+	e.svc.Now = func() time.Time { return e.now }
+	return e
 }
 
-func TestSaveActingForAndLifecycle(t *testing.T) {
+func (e *env) actor() calls.Actor { return calls.Actor{ID: e.writer.ID, Name: e.writer.DisplayName} }
+
+func base(e *env, typ, code string) calls.Input {
+	return calls.Input{Type: typ, Date: "2026-06-04", Time: "23:29:00", OfficerID: e.officer.ID, Channel: "قناة 1 كدانة عام", CaseCode: code}
+}
+
+func kinds(f calls.Full) string {
+	var k []string
+	for _, ev := range f.Events {
+		k = append(k, ev.Kind)
+	}
+	return strings.Join(k, ",")
+}
+
+func TestIncidentLifecycle(t *testing.T) {
 	ctx := context.Background()
-	svc, d, writer, officer := setup(t)
-	now := time.Date(2026, 6, 4, 23, 30, 0, 0, time.UTC)
-	svc.Now = func() time.Time { return now }
-
-	in := calls.Input{
-		Date: "2026-06-04", Time: "23:29:00", OfficerID: officer.ID, Channel: "قناة 1 كدانة عام",
-		CallerCode: "مالك2", Requested: []string{"أمن 1", "أمن 1", "عين 2"}, CaseCode: "9.1", Level: "5 متوسط",
-		Location: "عرفات", Status: calls.StatusOpen, StartedAt: now.Unix() - 75,
-		Stations: []calls.Station{{Name: "محطة سلامة", Prepared: true}, {Name: "عين"}},
-	}
-	id, err := svc.Save(ctx, calls.Actor{ID: writer.ID, Name: writer.DisplayName}, in)
+	e := setup(t)
+	in := base(e, directory.TypeIncident, "9.1")
+	in.CallerCode, in.Requested, in.Responses = "مالك2", []string{"أمن 1", "أمن 1", "عين 2"}, nil
+	in.Level, in.Location, in.Site, in.StartedAt = "5 متوسط", "عرفات", "مخيم 45", e.now.Unix()-75
+	in.Stations = []calls.Station{{Name: "محطة سلامة", Prepared: true}, {Name: "عين"}}
+	in.NewNotes = []calls.NoteInput{{At: clock.TS(e.now.Add(-time.Minute)), Text: "دخان في المطبخ"}}
+	id, err := e.svc.Save(ctx, e.actor(), in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := svc.Get(ctx, id)
-	if err != nil {
+	f, _ := e.svc.Get(ctx, id)
+	if f.Type != directory.TypeIncident || f.TypeName != "بلاغ" || f.Category != "الحوادث والطوارئ" {
+		t.Errorf("type/category: %q %q %q", f.Type, f.TypeName, f.Category)
+	}
+	if f.CallerCode != "مالك 2" || f.RequestedCode != "أمن 1 | عين 2" || f.Site != "مخيم 45" || f.Status != calls.StatusOpen {
+		t.Errorf("fields: %+v", f.Call)
+	}
+	if f.WriterName != "راني جمل" || f.OfficerName != "عماد نجدية" || f.Shift != "ج" || *f.DurationSec != 75 {
+		t.Errorf("writer/officer/shift/duration: %q %q %q %v", f.WriterName, f.OfficerName, f.Shift, f.DurationSec)
+	}
+	if got := kinds(f); got != "note,received,station_prepared" {
+		t.Errorf("events after create: %s", got)
+	}
+	// party responds, one doesn't; handling starts; code escalates
+	e.now = e.now.Add(4 * time.Minute)
+	in.ID, in.NewNotes = id, nil
+	in.Requested, in.Responses = []string{"أمن 1", "عين 2"}, []string{"responded", "no_response"}
+	in.Status, in.CaseCode, in.Level = calls.StatusInProgress, "11.3", "10 مرتفع"
+	if _, err := e.svc.Save(ctx, e.actor(), in); err != nil {
 		t.Fatal(err)
 	}
-	if c.WriterName != "راني جمل" || c.OfficerName != "عماد نجدية" {
-		t.Errorf("writer/officer: %q / %q", c.WriterName, c.OfficerName)
+	f, _ = e.svc.Get(ctx, id)
+	if f.AcknowledgedAt == nil || f.InProgressAt == nil || f.ClosedAt != nil || f.NoResponse != 1 || f.InitialCode != "9.1" {
+		t.Errorf("lifecycle: ack=%v prog=%v closed=%v noresp=%d initial=%q", f.AcknowledgedAt, f.InProgressAt, f.ClosedAt, f.NoResponse, f.InitialCode)
 	}
-	if c.CallerCode != "مالك 2" || c.RequestedCode != "أمن 1 | عين 2" || len(c.Parties) != 2 {
-		t.Errorf("codes not normalized/deduped: %q, %q, %v", c.CallerCode, c.RequestedCode, c.Parties)
+	for _, want := range []string{"in_progress", "code_changed", "risk_changed", "party_responded", "party_no_response"} {
+		if !strings.Contains(kinds(f), want) {
+			t.Errorf("missing event %s in %s", want, kinds(f))
+		}
 	}
-	if c.CallerName == "" || c.RequestedName == "" || c.CaseType != "الحالة:9" || c.CaseDesc == "" {
-		t.Errorf("joined dimensions missing: %+v", c.Call)
+	// close, then reopen
+	e.now = e.now.Add(10 * time.Minute)
+	in.Status = calls.StatusClosed
+	e.svc.Save(ctx, e.actor(), in)
+	f, _ = e.svc.Get(ctx, id)
+	if f.ClosedAt == nil || *f.ClosedAt != clock.TS(e.now) {
+		t.Errorf("closed_at: %v", f.ClosedAt)
 	}
-	if c.Shift != "ج" || c.Location != "عرفات" || c.Channel != "قناة 1 كدانة عام" || c.Level != "5 متوسط" {
-		t.Errorf("lookups: shift=%q loc=%q ch=%q level=%q", c.Shift, c.Location, c.Channel, c.Level)
+	in.Status = calls.StatusOpen
+	e.svc.Save(ctx, e.actor(), in)
+	f, _ = e.svc.Get(ctx, id)
+	if f.ClosedAt != nil || !strings.HasSuffix(kinds(f), "reopened") {
+		t.Errorf("reopen: %v %s", f.ClosedAt, kinds(f))
 	}
-	if c.RiskSeverity == nil || *c.RiskSeverity != 5 {
-		t.Errorf("severity: %v", c.RiskSeverity)
-	}
-	if c.DurationSec == nil || *c.DurationSec != 75 || c.CalledAt != "2026-06-04 23:29:00" {
-		t.Errorf("duration/called_at: %v %q", c.DurationSec, c.CalledAt)
-	}
-	if c.ClosedAt != nil {
-		t.Error("open call must not have closed_at")
-	}
-	if len(c.Stations) != 2 || c.Stations[0].PreparedAt == nil || c.Stations[1].PreparedAt != nil {
-		t.Fatalf("station progress: %+v", c.Stations)
-	}
-	firstPrep := *c.Stations[0].PreparedAt
-	if !strings.Contains(c.CallLog, "تم تحضير محطة سلامة") || !strings.Contains(c.CallLog, "تم فتح النداء") {
-		t.Errorf("log: %s", c.CallLog)
+	if !strings.Contains(f.Log, "دخان في المطبخ") || !strings.Contains(f.Log, "لم يستجب عين 2 للنداء") {
+		t.Errorf("rendered log:\n%s", f.Log)
 	}
 
-	// later: عين arrives, then close — first prepared timestamp must be kept
-	now = now.Add(10 * time.Minute)
-	in.ID, in.Status, in.Log = id, calls.StatusClosed, c.CallLog
-	in.Stations = []calls.Station{{Name: "محطة سلامة", Prepared: true}, {Name: "عين", Prepared: true, Arrived: true}}
-	if _, err := svc.Save(ctx, calls.Actor{ID: officer.ID, Name: officer.DisplayName}, in); err != nil {
+	// views
+	var typ, cat string
+	var ack, closeMin sql.NullFloat64
+	var escalated, noResp int
+	if err := e.d.R.QueryRowContext(ctx, `SELECT call_type, category, minutes_to_acknowledge, minutes_to_close, was_escalated, no_response_count FROM v_calls WHERE call_id = ?`, id).
+		Scan(&typ, &cat, &ack, &closeMin, &escalated, &noResp); err != nil {
 		t.Fatal(err)
 	}
-	c, _ = svc.Get(ctx, id)
-	if c.ClosedAt == nil || *c.ClosedAt != "2026-06-05 02:40:00" && *c.ClosedAt != clockTS(now) {
-		t.Errorf("closed_at: %v", c.ClosedAt)
+	if typ != "بلاغ" || cat != "الحوادث الجسيمة" || !ack.Valid || ack.Float64 < 4 || escalated != 1 || noResp != 1 {
+		t.Errorf("v_calls: %q %q ack=%v esc=%d noresp=%d", typ, cat, ack, escalated, noResp)
 	}
-	if *c.Stations[0].PreparedAt != firstPrep || c.Stations[1].ArrivedAt == nil || c.Stations[1].PreparedAt == nil {
-		t.Errorf("progress timestamps: %+v", c.Stations)
-	}
-	if c.WriterName != "راني جمل" || c.Status != calls.StatusClosed {
-		t.Errorf("writer must not change on edit: %q %q", c.WriterName, c.Status)
-	}
-	if strings.Count(c.CallLog, "تم فتح النداء") != 1 || !strings.Contains(c.CallLog, "تم إغلاق النداء") {
-		t.Errorf("close log: %s", c.CallLog)
-	}
-
-	// reopen clears closed_at
-	in.Status, in.Log = calls.StatusOpen, c.CallLog
-	if _, err := svc.Save(ctx, calls.Actor{ID: officer.ID, Name: officer.DisplayName}, in); err != nil {
-		t.Fatal(err)
-	}
-	c, _ = svc.Get(ctx, id)
-	if c.ClosedAt != nil {
-		t.Error("reopen must clear closed_at")
-	}
-	audit, _ := d.Q.ListCallAudit(ctx, &id)
-	var actions []string
-	for _, a := range audit {
-		actions = append(actions, a.Action)
-	}
-	if strings.Join(actions, ",") != "create,close,reopen" {
-		t.Errorf("audit actions: %v", actions)
-	}
-
-	// reporting views
-	var stations, arrived int
-	var minutesToClose sql.NullFloat64
-	var status, loc string
-	if err := d.R.QueryRowContext(ctx, `SELECT stations_count, stations_arrived, minutes_to_close, status_ar, location FROM v_calls WHERE call_id = ?`, id).
-		Scan(&stations, &arrived, &minutesToClose, &status, &loc); err != nil {
-		t.Fatal(err)
-	}
-	if stations != 2 || arrived != 1 || status != calls.StatusOpen || loc != "عرفات" {
-		t.Errorf("v_calls: %d %d %q %q", stations, arrived, status, loc)
-	}
-	var mArrive sql.NullFloat64
-	if err := d.R.QueryRowContext(ctx, `SELECT minutes_to_arrive FROM v_call_stations WHERE call_id = ? AND station = 'عين'`, id).Scan(&mArrive); err != nil {
-		t.Fatal(err)
-	}
-	if !mArrive.Valid || mArrive.Float64 <= 0 {
-		t.Errorf("minutes_to_arrive: %v", mArrive)
-	}
-	var parties int
-	d.R.QueryRowContext(ctx, `SELECT count(*) FROM v_call_parties WHERE call_id = ? AND contact_id IS NOT NULL`, id).Scan(&parties)
-	if parties != 2 {
-		t.Errorf("v_call_parties linked rows: %d", parties)
+	var evs int
+	e.d.R.QueryRowContext(ctx, `SELECT count(*) FROM v_call_events WHERE call_id = ?`, id).Scan(&evs)
+	if evs < 8 {
+		t.Errorf("v_call_events rows: %d", evs)
 	}
 }
 
-func clockTS(t time.Time) string { return t.In(clock.Loc).Format(clock.Layout) }
+func TestInstantTypesAndUnitBoard(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	save := func(in calls.Input) int64 {
+		t.Helper()
+		id, err := e.svc.Save(ctx, e.actor(), in)
+		if err != nil {
+			t.Fatalf("%s %s: %v", in.Type, in.CaseCode, err)
+		}
+		return id
+	}
+	in := base(e, directory.TypeUnitStatus, "دخول على الشبكة")
+	in.CallerCode = "عين 5"
+	save(in)
+	e.now = e.now.Add(time.Minute)
+	in.Time, in.CaseCode = "23:31:00", "1.1"
+	save(in)
+	in2 := base(e, directory.TypeUnitStatus, "دخول على الشبكة")
+	in2.CallerCode = "سلامة 3"
+	save(in2)
+	rc := base(e, directory.TypeRadioCheck, "ضعيف")
+	rc.CallerCode = "أمن 2"
+	rid := save(rc)
+	f, _ := e.svc.Get(ctx, rid)
+	if f.Status != calls.StatusClosed || f.Location != "" || len(f.Stations) != 0 {
+		t.Errorf("radio check should be closed, no location: %+v", f.Call)
+	}
+	b := base(e, directory.TypeBroadcast, "تعميم 001")
+	b.Level = "تعميم هام"
+	save(b)
+	v := base(e, directory.TypeViolation, "محضر 2")
+	v.Requested = []string{"عين 7"}
+	save(v)
 
-func TestSaveValidation(t *testing.T) {
-	svc, _, writer, officer := setup(t)
-	_, err := svc.Save(context.Background(), calls.Actor{ID: writer.ID}, calls.Input{
-		Date: "2026-06-04", Time: "10:00", OfficerID: officer.ID, CaseCode: "9.1",
-	})
-	var fe calls.FieldErrors
-	if !errors.As(err, &fe) {
-		t.Fatalf("want field errors, got %v", err)
+	board, err := e.svc.UnitBoard(ctx, 24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if fe["channel"] == "" || fe["level"] == "" {
-		t.Errorf("missing errors: %v", fe)
+	got := map[string]string{}
+	for _, u := range board {
+		got[u.Code] = u.Key
 	}
-	_, err = svc.Save(context.Background(), calls.Actor{ID: writer.ID}, calls.Input{
-		Date: "2026-06-04", Time: "10:00", OfficerID: officer.ID, Channel: "x", CaseCode: "99.9",
-	})
-	if !errors.As(err, &fe) || fe["case_code"] == "" {
-		t.Errorf("unknown code should fail: %v", err)
+	if got["عين 5"] != "prayer" || got["سلامة 3"] != "available" || len(got) != 2 {
+		t.Errorf("unit board: %v", got)
+	}
+	var n int
+	e.d.R.QueryRowContext(ctx, `SELECT count(*) FROM v_radio_checks WHERE code = 'ضعيف'`).Scan(&n)
+	if n != 1 {
+		t.Errorf("radio checks filterable: %d", n)
+	}
+	e.d.R.QueryRowContext(ctx, `SELECT count(*) FROM v_unit_status`).Scan(&n)
+	if n != 2 {
+		t.Errorf("v_unit_status rows: %d", n)
+	}
+}
+
+func TestValidationPerType(t *testing.T) {
+	e := setup(t)
+	cases := []struct {
+		in    calls.Input
+		field string
+	}{
+		{base(e, directory.TypeIncident, "9.1"), "level"},
+		{base(e, directory.TypeRadioCheck, "واضح"), "caller"},
+		{base(e, directory.TypePatch, "تم التوصيل"), "requested"},
+		{base(e, directory.TypeViolation, "محضر 1"), "requested"},
+		{base(e, directory.TypeIncident, "واضح"), "case_code"}, // radio-check code under incident
+	}
+	for _, c := range cases {
+		_, err := e.svc.Save(context.Background(), e.actor(), c.in)
+		var fe calls.FieldErrors
+		if !errors.As(err, &fe) || fe[c.field] == "" {
+			t.Errorf("%s/%s: want error on %s, got %v", c.in.Type, c.in.CaseCode, c.field, err)
+		}
+	}
+}
+
+func TestNotesOnlyEditableByAuthor(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	in := base(e, directory.TypeRequest, "حضور للموقع")
+	in.CallerCode, in.Requested = "عين 1", []string{"أمن 2"}
+	in.NewNotes = []calls.NoteInput{{Text: "ملاحظة أولى"}}
+	id, err := e.svc.Save(ctx, e.actor(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, _ := e.svc.Get(ctx, id)
+	var noteID int64
+	for _, ev := range f.Events {
+		if ev.Kind == "note" {
+			noteID = ev.ID
+		}
+	}
+	in.ID, in.NewNotes = id, nil
+	in.NoteEdits = []calls.NoteEdit{{ID: noteID, Text: "تعديل من غير الكاتب"}}
+	if _, err := e.svc.Save(ctx, calls.Actor{ID: e.officer.ID, Name: e.officer.DisplayName}, in); err != nil {
+		t.Fatal(err)
+	}
+	f, _ = e.svc.Get(ctx, id)
+	if !strings.Contains(f.Log, "ملاحظة أولى") {
+		t.Errorf("another user must not edit the note:\n%s", f.Log)
+	}
+	in.NoteEdits = []calls.NoteEdit{{ID: noteID, Delete: true}}
+	e.svc.Save(ctx, e.actor(), in)
+	f, _ = e.svc.Get(ctx, id)
+	if strings.Contains(f.Log, "ملاحظة أولى") {
+		t.Errorf("author delete failed:\n%s", f.Log)
+	}
+}
+
+func TestLegacyImportMapsTypes(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	users := map[string]int64{"عماد نجدية": e.officer.ID}
+	rows := []calls.ImportRow{
+		{Date: "2025-06-05", Time: "08:00:00", Officer: "عماد نجدية", CallerCode: "عين 3", CaseCode: "تجربة جهاز", Log: "تجربة الجهاز من قبل عين 3"},
+		{Date: "2025-06-05", Time: "08:05:00", CallerCode: "سلامة 1", CaseCode: "دخول على الشبكة"},
+		{Date: "2025-06-05", Time: "08:10:00", CallerCode: "سلامة 1", CaseCode: "9.1", Level: "5 متوسط", Location: "منى", Status: calls.StatusClosed},
+		{Date: "2025-06-05", Time: "08:20:00", CallerCode: "تسليم 1", Requested: "أمن 1", CaseCode: "لم يستجب"},
+	}
+	want := []string{directory.TypeRadioCheck, directory.TypeUnitStatus, directory.TypeIncident, directory.TypeRequest}
+	for i, r := range rows {
+		var id int64
+		err := e.d.Tx(ctx, func(q *gen.Queries) error {
+			var err error
+			id, err = e.svc.Import(ctx, q, e.actor(), users, r)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, _ := e.svc.Get(ctx, id)
+		if f.Type != want[i] {
+			t.Errorf("row %d: type %q, want %q", i, f.Type, want[i])
+		}
+		if i == 3 && f.NoResponse != 1 {
+			t.Errorf("لم يستجب should mark the party: %+v", f.Parties)
+		}
 	}
 }

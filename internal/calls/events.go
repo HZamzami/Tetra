@@ -1,0 +1,76 @@
+package calls
+
+import (
+	"strings"
+	"time"
+)
+
+const (
+	StatusOpen       = "مفتوح"
+	StatusInProgress = "قيد المعالجة"
+	StatusClosed     = "مغلق"
+)
+
+// Statuses in display order.
+var Statuses = []string{StatusOpen, StatusInProgress, StatusClosed}
+
+// Event is one structured log entry.
+type Event struct {
+	ID          int64  `json:"id"`
+	At          string `json:"at"`
+	Kind        string `json:"kind"`
+	UserID      int64  `json:"userId"`
+	UserName    string `json:"user"`
+	ContactCode string `json:"contact,omitempty"`
+	Station     string `json:"station,omitempty"`
+	Detail      string `json:"detail,omitempty"`
+	Text        string `json:"text"`
+}
+
+// EventText renders an event as the Arabic sentence ops is used to.
+func EventText(kind, contact, station, detail string) string {
+	switch kind {
+	case "received":
+		return "تم استلام النداء " + detail
+	case "acknowledged":
+		return "تم تأكيد الاستلام"
+	case "in_progress":
+		return "يتم معالجة البلاغ"
+	case "closed":
+		return "تم إغلاق النداء"
+	case "reopened":
+		return "تمت إعادة فتح النداء"
+	case "party_responded":
+		return "أكد " + contact + " استلام النداء"
+	case "party_no_response":
+		return "لم يستجب " + contact + " للنداء"
+	case "station_prepared":
+		return "تم تحضير " + station
+	case "station_arrived":
+		return "تم وصول " + station
+	case "code_changed":
+		return "تغيرت الحالة: " + detail
+	case "risk_changed":
+		return "تغير مستوى الخطورة: " + detail
+	}
+	return detail
+}
+
+// RenderLog turns events into the legacy one-line-per-entry text (Excel / print).
+func RenderLog(evs []Event) string {
+	var b strings.Builder
+	for i, e := range evs {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		if len(e.At) >= 19 {
+			b.WriteString(e.At[11:19])
+			b.WriteString(" ")
+		}
+		b.WriteString(e.Text)
+	}
+	return b.String()
+}
+
+// Clock formats a moment as HH:MM:SS and YYYY-MM-DD.
+func Clock(t time.Time) (clock, date string) { return t.Format("15:04:05"), t.Format("2006-01-02") }

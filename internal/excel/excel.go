@@ -39,8 +39,8 @@ func Row(c calls.Call) []any {
 	return []any{
 		c.ID, c.CallDate, c.CallTime, c.CallDate + " " + c.CallTime, c.OfficerName, c.WriterName,
 		c.Channel, c.CallerCode, c.RequestedCode, c.CaseCode, c.CaseDesc, c.Level, c.Location,
-		c.CallLog, c.Notes, c.Status, c.MalikRef, closed, c.CallerName, c.CallerDept,
-		c.RequestedName, c.RequestedDept, c.CaseType, dur, c.Shift,
+		c.Log, c.Notes, c.Status, c.MalikRef, closed, c.CallerName, c.CallerDept,
+		c.RequestedName, c.RequestedDept, typeLabel(c), dur, c.Shift,
 	}
 }
 
@@ -168,3 +168,11 @@ func ParseTime(v string) (string, bool) {
 }
 
 func boolPtr(b bool) *bool { return &b }
+
+// typeLabel fills "نوع الحالة": call type, plus the category for incidents.
+func typeLabel(c calls.Call) string {
+	if c.Category != "" && c.Category != c.TypeName {
+		return c.TypeName + " - " + c.Category
+	}
+	return c.TypeName
+}

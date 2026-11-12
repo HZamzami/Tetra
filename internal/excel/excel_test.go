@@ -16,7 +16,7 @@ func TestExportImportRoundTrip(t *testing.T) {
 	rows := []calls.Call{{
 		ID: 7, CallDate: "2026-06-04", CallTime: "14:05:09", OfficerName: "عماد نجدية", WriterName: "راني جمل",
 		Channel: "قناة 1 كدانة عام", CallerCode: "سلامة 3", RequestedCode: "أمن 1 | عين 2", CaseCode: "9.1",
-		CaseDesc: "التماس كهربائي", Level: "5 متوسط", Location: "منى", CallLog: "سطر 1\nسطر 2",
+		CaseDesc: "التماس كهربائي", Level: "5 متوسط", Location: "منى", Log: "سطر 1\nسطر 2",
 		Status: "مغلق", MalikRef: "123", ClosedAt: &closed, DurationSec: &dur, Shift: "ب",
 	}}
 	var buf bytes.Buffer

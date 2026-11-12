@@ -86,3 +86,27 @@ func TestCaseCodeHelpers(t *testing.T) {
 		t.Error("جاري التقييم has no severity")
 	}
 }
+
+func TestClassify(t *testing.T) {
+	cs := []SeedContact{
+		{Code: "سلامة 3", Department: "الصحة والسلامة"},
+		{Code: "عزام 1", Department: "ادارة المرافق"},
+		{Code: "إسكان 11"},
+		{Code: "إسكان 1", Department: "إدارة المرافق"},
+		{Code: "وزارة الحج"},
+		{Code: "محطة مياه"},
+	}
+	Classify(cs)
+	if cs[0].Department != "الصحة والسلامة الأمن والبيئة" || cs[0].Station != "محطة سلامة" {
+		t.Errorf("alias/station: %+v", cs[0])
+	}
+	if cs[1].OrgType != "contractor" || cs[1].Organization != "عزام" || cs[1].Department != "إدارة المرافق" {
+		t.Errorf("contractor: %+v", cs[1])
+	}
+	if cs[2].Department != "إدارة المرافق" || cs[2].Station != "محطة إسكان" {
+		t.Errorf("prefix-inferred department: %+v", cs[2])
+	}
+	if cs[4].OrgType != "external" || cs[5].OrgType != "station" || cs[5].Station != "محطة مياه" {
+		t.Errorf("external/station: %+v %+v", cs[4], cs[5])
+	}
+}
