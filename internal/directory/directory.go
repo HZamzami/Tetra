@@ -1,0 +1,377 @@
+// Package directory caches reference data (contacts, case codes, locations,
+// stations, channels, shifts, risk levels) in memory and resolves the text the
+// operators work with to database ids. The cache is reloaded after admin edits.
+package directory
+
+import (
+	"context"
+	"strconv"
+	"strings"
+	"sync"
+
+	"tetra/internal/db"
+	"tetra/internal/db/gen"
+	"tetra/internal/shift"
+)
+
+// Locations (المشاعر) in display order; codes are the stable keys stored in the DB.
+var Locations = []string{"منى", "مزدلفة", "عرفات"}
+
+var LocationCodes = map[string]string{"منى": "mina", "مزدلفة": "muzdalifa", "عرفات": "arafat"}
+
+const (
+	NotApplicable  = "لا ينطبق"
+	LevelAssessing = "جاري التقييم"
+)
+
+type Contact struct {
+	ID           int64
+	Code         string
+	Name         string
+	Department   string
+	DepartmentID *int64
+	Phone        string
+	PhoneIssue   string
+	Active       bool
+	Sort         int64
+}
+
+type Level struct {
+	ID       int64
+	Label    string
+	Severity *int64
+}
+
+type CaseCode struct {
+	ID          int64
+	Code        string
+	Description string
+	Type        string
+	TypeID      *int64
+	DefaultLog  string
+	Active      bool
+	Sort        int64
+	Levels      []Level
+	stations    map[string][]string // location name → station names
+}
+
+// Risks returns the selectable level labels; nil when not applicable.
+func (c CaseCode) Risks() []string {
+	out := make([]string, 0, len(c.Levels))
+	for _, l := range c.Levels {
+		out = append(out, l.Label)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// NumericRisk: numeric scales (1/5/10) also offer "جاري التقييم".
+func (c CaseCode) NumericRisk() bool {
+	if len(c.Levels) == 0 {
+		return false
+	}
+	ch := c.Levels[0].Label[0]
+	return ch >= '0' && ch <= '9'
+}
+
+func (c CaseCode) Level(label string) (Level, bool) {
+	for _, l := range c.Levels {
+		if l.Label == label {
+			return l, true
+		}
+	}
+	return Level{}, false
+}
+
+func (c CaseCode) Stations(loc string) []string { return c.stations[loc] }
+
+// RiskText / StationsText render the editable admin form values.
+func (c CaseCode) RiskText() string {
+	if len(c.Levels) == 0 {
+		return NotApplicable
+	}
+	return strings.Join(c.Risks(), ", ")
+}
+
+func (c CaseCode) StationsText(loc string) string { return strings.Join(c.stations[loc], "/") }
+
+// SplitList splits "a, b, c" (risk) or "a/b/c" (stations) and drops "لا ينطبق".
+func SplitList(raw, sep string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == NotApplicable {
+		return nil
+	}
+	var out []string
+	for _, s := range strings.Split(raw, sep) {
+		if s = CleanText(s); s != "" && s != NotApplicable {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// SplitStations is kept for callers that parse the legacy "/" format.
+func SplitStations(raw string) []string { return SplitList(raw, "/") }
+
+// Severity maps a level label to a 0–10 number for analysis (nil = not assessed).
+func Severity(label string) *int64 {
+	label = CleanText(label)
+	if f := strings.Fields(label); len(f) > 0 {
+		if n, err := strconv.ParseInt(f[0], 10, 64); err == nil && n >= 0 && n <= 10 {
+			return &n
+		}
+	}
+	v := func(n int64) *int64 { return &n }
+	switch label {
+	case "كلي", "عاجل وهام":
+		return v(10)
+	case "جزئي", "تعميم هام":
+		return v(5)
+	case "تعميم":
+		return v(1)
+	}
+	return nil
+}
+
+type Location struct {
+	ID   int64
+	Code string
+	Name string
+}
+
+type Directory struct {
+	db *db.DB
+
+	mu        sync.RWMutex
+	contacts  []Contact
+	byCode    map[string]Contact
+	codes     []CaseCode
+	codeByKey map[string]CaseCode
+	locations []Location
+	locByName map[string]int64
+	stations  map[string]int64
+	channels  []gen.Channel
+	shifts    []shift.Shift
+	assessID  int64
+}
+
+func New(d *db.DB) *Directory { return &Directory{db: d} }
+
+func (d *Directory) Reload(ctx context.Context) error {
+	q := d.db.Q
+	cs, err := q.ListContacts(ctx)
+	if err != nil {
+		return err
+	}
+	ccs, err := q.ListCaseCodes(ctx)
+	if err != nil {
+		return err
+	}
+	lv, err := q.ListAllCaseCodeRiskLevels(ctx)
+	if err != nil {
+		return err
+	}
+	sts, err := q.ListAllCaseCodeStations(ctx)
+	if err != nil {
+		return err
+	}
+	locs, err := q.ListLocations(ctx)
+	if err != nil {
+		return err
+	}
+	stl, err := q.ListStations(ctx)
+	if err != nil {
+		return err
+	}
+	chs, err := q.ListChannels(ctx)
+	if err != nil {
+		return err
+	}
+	shs, err := q.ListShifts(ctx)
+	if err != nil {
+		return err
+	}
+	rls, err := q.ListRiskLevels(ctx)
+	if err != nil {
+		return err
+	}
+
+	contacts := make([]Contact, len(cs))
+	byCode := make(map[string]Contact, len(cs))
+	for i, c := range cs {
+		contacts[i] = Contact{ID: c.ID, Code: c.Code, Name: c.Name, Department: c.Department, DepartmentID: c.DepartmentID,
+			Phone: c.Phone, PhoneIssue: c.PhoneIssue, Active: c.IsActive == 1, Sort: c.Sort}
+		if c.IsActive == 1 {
+			byCode[c.Code] = contacts[i]
+		}
+	}
+	locName := map[int64]string{}
+	locations := make([]Location, len(locs))
+	locByName := map[string]int64{}
+	for i, l := range locs {
+		locations[i] = Location{ID: l.ID, Code: l.Code, Name: l.NameAr}
+		locName[l.ID] = l.NameAr
+		locByName[l.NameAr] = l.ID
+	}
+	levels := map[int64][]Level{}
+	for _, l := range lv {
+		levels[l.CaseCodeID] = append(levels[l.CaseCodeID], Level{ID: l.RiskLevelID, Label: l.LabelAr, Severity: l.Severity})
+	}
+	stByCode := map[int64]map[string][]string{}
+	for _, s := range sts {
+		m := stByCode[s.CaseCodeID]
+		if m == nil {
+			m = map[string][]string{}
+			stByCode[s.CaseCodeID] = m
+		}
+		loc := locName[s.LocationID]
+		m[loc] = append(m[loc], s.Station)
+	}
+	codes := make([]CaseCode, len(ccs))
+	byKey := map[string]CaseCode{}
+	for i, c := range ccs {
+		codes[i] = CaseCode{ID: c.ID, Code: c.Code, Description: c.Description, Type: c.CaseType, TypeID: c.CaseTypeID,
+			DefaultLog: c.DefaultLog, Active: c.IsActive == 1, Sort: c.Sort, Levels: levels[c.ID], stations: stByCode[c.ID]}
+		if c.IsActive == 1 {
+			byKey[c.Code] = codes[i]
+		}
+	}
+	stations := map[string]int64{}
+	for _, s := range stl {
+		stations[s.NameAr] = s.ID
+	}
+	sh := make([]shift.Shift, len(shs))
+	for i, s := range shs {
+		sh[i] = shift.Shift{ID: s.ID, Name: s.NameAr, Start: int(s.StartMinute)}
+	}
+	var assess int64
+	for _, r := range rls {
+		if r.LabelAr == LevelAssessing {
+			assess = r.ID
+		}
+	}
+
+	d.mu.Lock()
+	d.contacts, d.byCode, d.codes, d.codeByKey = contacts, byCode, codes, byKey
+	d.locations, d.locByName, d.stations, d.channels, d.shifts, d.assessID = locations, locByName, stations, chs, sh, assess
+	d.mu.Unlock()
+	return nil
+}
+
+func (d *Directory) Contact(code string) (Contact, bool) {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	c, ok := d.byCode[CleanCode(code)]
+	return c, ok
+}
+
+// Contacts returns active contacts (pickers); AllContacts includes inactive (admin).
+func (d *Directory) Contacts() []Contact {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	out := make([]Contact, 0, len(d.byCode))
+	for _, c := range d.contacts {
+		if c.Active {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (d *Directory) AllContacts() []Contact {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return append([]Contact(nil), d.contacts...)
+}
+
+func (d *Directory) Code(code string) (CaseCode, bool) {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	c, ok := d.codeByKey[strings.TrimSpace(code)]
+	return c, ok
+}
+
+// Codes returns active codes; AllCodes includes inactive (admin).
+func (d *Directory) Codes() []CaseCode {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	out := make([]CaseCode, 0, len(d.codeByKey))
+	for _, c := range d.codes {
+		if c.Active {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (d *Directory) AllCodes() []CaseCode {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return append([]CaseCode(nil), d.codes...)
+}
+
+func (d *Directory) LocationList() []Location {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return append([]Location(nil), d.locations...)
+}
+
+func (d *Directory) LocationID(name string) (int64, bool) {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	id, ok := d.locByName[name]
+	return id, ok
+}
+
+func (d *Directory) StationID(name string) (int64, bool) {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	id, ok := d.stations[CleanText(name)]
+	return id, ok
+}
+
+// Channels returns active channel names; ChannelRows includes inactive (admin).
+func (d *Directory) Channels() []string {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	var out []string
+	for _, c := range d.channels {
+		if c.IsActive == 1 {
+			out = append(out, c.Name)
+		}
+	}
+	return out
+}
+
+func (d *Directory) ChannelRows() []gen.Channel {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return append([]gen.Channel(nil), d.channels...)
+}
+
+func (d *Directory) ChannelID(name string) *int64 {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	for _, c := range d.channels {
+		if c.Name == name {
+			id := c.ID
+			return &id
+		}
+	}
+	return nil
+}
+
+func (d *Directory) Shifts() []shift.Shift {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return append([]shift.Shift(nil), d.shifts...)
+}
+
+// AssessingLevelID is the id of "جاري التقييم".
+func (d *Directory) AssessingLevelID() int64 {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return d.assessID
+}

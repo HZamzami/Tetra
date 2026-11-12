@@ -1,0 +1,88 @@
+package directory
+
+import (
+	"strings"
+	"testing"
+
+	"tetra/internal/db"
+)
+
+func TestParseContactsCleansAndDedupes(t *testing.T) {
+	in := "code\tname\tdepartment\tphone\n" +
+		"مالك2\tمحمد دبا\tتخطيط وعمليات الحج\t566661379\n" +
+		"سلامة 7\tمحمد خالد مهرجي\tالصحة\t564745666\n" +
+		"سلامة 7\tمحمد خالد مهرجي\tالصحة\t564745666\n" +
+		"دعم4\tعبدالسلام \tالــــخـــدمــــات الـــبـــلـــديـــة\t549029666\n" +
+		"تقنية 3\tمازن\tالخدمات المشتركة\t9.66569E+11\n"
+	cs, notes, err := ParseContacts(strings.NewReader(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cs) != 4 {
+		t.Fatalf("want 4 contacts after dedupe, got %d", len(cs))
+	}
+	if cs[0].Code != "مالك 2" {
+		t.Errorf("code not normalized: %q", cs[0].Code)
+	}
+	if cs[2].Department != "الخدمات البلدية" || cs[2].Code != "دعم 4" {
+		t.Errorf("row not cleaned: %+v", cs[2])
+	}
+	if cs[3].NeedsFix != PhoneExcelMangled {
+		t.Errorf("mangled phone not flagged: %+v", cs[3])
+	}
+	if len(notes) == 0 {
+		t.Error("expected cleanup notes")
+	}
+}
+
+func TestEmbeddedSeedParses(t *testing.T) {
+	f, err := db.SeedFS.Open("seed/contacts.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	cs, _, err := ParseContacts(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cs) < 350 {
+		t.Fatalf("expected the full directory, got %d", len(cs))
+	}
+	seen := map[string]bool{}
+	for _, c := range cs {
+		if seen[c.Code] {
+			t.Errorf("duplicate code after cleaning: %q", c.Code)
+		}
+		seen[c.Code] = true
+	}
+}
+
+func TestCaseCodeHelpers(t *testing.T) {
+	c := CaseCode{stations: map[string][]string{"منى": SplitList("محطة إسكان/عين", "/")}}
+	if got := c.Stations("منى"); len(got) != 2 || got[1] != "عين" {
+		t.Errorf("mina stations: %v", got)
+	}
+	if got := c.Stations("مزدلفة"); got != nil {
+		t.Errorf("blank should be nil: %v", got)
+	}
+	if SplitList(NotApplicable, "/") != nil {
+		t.Error("لا ينطبق should be nil")
+	}
+	for _, l := range SplitList("1 ضعيف, 5 متوسط, 10 مرتفع", ",") {
+		c.Levels = append(c.Levels, Level{Label: l, Severity: Severity(l)})
+	}
+	if r := c.Risks(); len(r) != 3 || r[2] != "10 مرتفع" || !c.NumericRisk() {
+		t.Errorf("risks: %v", r)
+	}
+	if c.RiskText() != "1 ضعيف, 5 متوسط, 10 مرتفع" {
+		t.Errorf("risk text: %q", c.RiskText())
+	}
+	for label, want := range map[string]int64{"10 مرتفع": 10, "5 متوسط": 5, "كلي": 10, "جزئي": 5, "تعميم": 1, "1 طبيعية": 1} {
+		if got := Severity(label); got == nil || *got != want {
+			t.Errorf("Severity(%q) = %v, want %d", label, got, want)
+		}
+	}
+	if Severity(LevelAssessing) != nil {
+		t.Error("جاري التقييم has no severity")
+	}
+}
