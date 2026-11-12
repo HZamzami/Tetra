@@ -36,9 +36,9 @@ templ rail(vm ConsoleVM) {
 			<div class="grid grid-cols-3 gap-0.5 rounded-lg bg-surface-3 p-0.5" role="tablist">
 				@railTab("open", "مفتوحة", "count-open")
 				@railTab("closed", "مغلقة", "count-closed")
-				@railTab("net", "الشبكة", "count-net")
+				@railTab("units", "الوحدات", "count-units")
 			</div>
-			<form id="rail-filters" class="flex gap-1.5" x-show="tab !== 'net'" @submit.prevent>
+			<form id="rail-filters" class="flex gap-1.5" x-show="tab !== 'units'" @submit.prevent>
 				<input type="hidden" name="tab" :value="tab"/>
 				<label class="field flex min-w-0 flex-1 items-center gap-2">
 					<span class="text-ink-3">@IconSearch()</span>
@@ -136,7 +136,7 @@ templ CallList(rows []calls.Call, counts map[string]int64, recentAfter string) {
 templ Counts(counts map[string]int64) {
 	<span id="count-open" hx-swap-oob="true" class="num min-w-6 rounded-full bg-ink px-1.5 text-center text-xs font-bold text-surface">{ Itoa(counts["open"]) }</span>
 	<span id="count-closed" hx-swap-oob="true" class="num min-w-6 rounded-full bg-surface-2 px-1.5 text-center text-xs text-ink-2">{ Itoa(counts["closed"]) }</span>
-	<span id="count-net" hx-swap-oob="true" class="num min-w-6 rounded-full bg-ok px-1.5 text-center text-xs font-bold text-white">{ Itoa(counts["net"]) }</span>
+	<span id="count-units" hx-swap-oob="true" class="num min-w-6 rounded-full bg-ok px-1.5 text-center text-xs font-bold text-white">{ Itoa(counts["units"]) }</span>
 }
 
 templ callRow(c calls.Call, recent bool) {
@@ -152,8 +152,19 @@ templ callRow(c calls.Call, recent bool) {
 	>
 		<span class={ "absolute inset-y-1.5 start-0 w-1 rounded-e-full", RiskDot(c.Level) } title={ c.Level }></span>
 		<div class="flex items-center gap-2">
+			if c.Type != "incident" {
+				<span class="rounded bg-surface-3 px-1.5 text-[0.72rem] font-bold leading-5 text-ink-2">{ c.TypeName }</span>
+			}
 			<span class="num font-sign font-bold leading-none">{ c.CaseCode }</span>
-			<span class={ "rounded px-1 text-[0.7rem] font-bold leading-4 text-white", LocationBg(c.Location) }>{ c.Location }</span>
+			if c.Location != "" {
+				<span class={ "rounded px-1 text-[0.7rem] font-bold leading-4 text-white", LocationBg(c.Location) }>{ c.Location }</span>
+			}
+			if c.Status == StatusInProgress {
+				<span class="rounded bg-warn-soft px-1 text-[0.7rem] font-bold leading-4 text-warn">قيد المعالجة</span>
+			}
+			if c.NoResponse > 0 {
+				<span class="rounded bg-alarm-soft px-1 text-[0.7rem] font-bold leading-4 text-alarm" title="أطراف لم تستجب">✕{ Itoa(int64(c.NoResponse)) }</span>
+			}
 			<span class="min-w-0 flex-1 truncate text-[0.8rem] text-ink-2">{ c.CaseDesc }</span>
 			<span class="num shrink-0 text-[0.8rem] text-ink-3">{ shortTime(c.CallTime) }</span>
 		</div>
@@ -171,35 +182,57 @@ templ callRow(c calls.Call, recent bool) {
 	</button>
 }
 
-// NetEntry is one person's latest network event.
-type NetEntry struct {
-	Code, Name, Dept, Clock, Ago string
-	In                           bool
+// UnitEntry is one call-sign's latest announced status.
+type UnitEntry struct {
+	Code, Name, Dept, Key, Status, Ago string
 }
 
-templ NetworkBoard(entries []NetEntry, counts map[string]int64) {
+func unitTone(key string) string {
+	switch key {
+	case "available":
+		return "bg-ok"
+	case "prayer", "rest":
+		return "bg-warn"
+	case "radio_down":
+		return "bg-alarm"
+	}
+	return "bg-line-strong"
+}
+
+func unitLabel(key string) string {
+	switch key {
+	case "available":
+		return "متاح"
+	case "prayer":
+		return "صلاة / اجتماع"
+	case "rest":
+		return "راحة"
+	case "radio_down":
+		return "جهاز معطل"
+	case "off_net":
+		return "خارج الشبكة"
+	}
+	return key
+}
+
+templ UnitBoard(entries []UnitEntry, counts map[string]int64) {
 	if len(entries) == 0 {
-		@EmptyState("لا أحد على الشبكة", "تظهر هنا حركة الدخول والخروج خلال آخر ٢٤ ساعة.")
+		@EmptyState("لا توجد حالات وحدات", "سجّل نداء من نوع «حالة وحدة» (F3) عند دخول أو خروج أو توقف أي رمز.")
 	} else {
 		<div class="p-2.5">
-			<p class="mb-2 flex items-center justify-center gap-2 rounded-[var(--radius-field)] bg-ok px-3 py-2 font-sign font-semibold text-white">
-				<span class="size-2.5 animate-pulse rounded-full bg-white"></span>
-				على الشبكة الآن: <span class="num">{ Itoa(counts["net"]) }</span>
-			</p>
+			<div class="mb-2 grid grid-cols-3 gap-1.5 text-center text-[0.8rem] font-semibold">
+				@unitCount(entries, "available")
+				@unitCount(entries, "prayer")
+				@unitCount(entries, "off_net")
+			</div>
 			<div class="flex flex-col gap-1">
 				for _, e := range entries {
-					<div class={ "flex items-center gap-2 rounded-[var(--radius-field)] border px-2.5 py-1.5", templ.KV("border-ok/50 bg-ok-soft", e.In), templ.KV("border-line opacity-70", !e.In) }>
-						<span class={ "size-2.5 shrink-0 rounded-full", templ.KV("bg-ok", e.In), templ.KV("bg-line-strong", !e.In) }></span>
-						@Plate(e.Code, e.Dept, e.Name != "", "")
-						<span class="min-w-0 flex-1 truncate text-[0.88rem] font-semibold">{ e.Name }</span>
+					<div class={ "flex items-center gap-2 rounded-[var(--radius-field)] border px-2.5 py-1.5", templ.KV("border-ok/50 bg-ok-soft", e.Key == "available"), templ.KV("border-line", e.Key != "available"), templ.KV("opacity-70", e.Key == "off_net") }>
+						<span class={ "size-2.5 shrink-0 rounded-full", unitTone(e.Key) }></span>
+						@Plate(e.Code, e.Dept, e.Name != "", "sm")
+						<span class="min-w-0 flex-1 truncate text-[0.85rem]">{ e.Name }</span>
 						<span class="text-end text-xs text-ink-3">
-							<span class="block font-semibold">
-								if e.In {
-									دخل
-								} else {
-									خرج
-								}
-							</span>
+							<span class="block font-semibold">{ unitLabel(e.Key) }</span>
 							<span class="num">{ e.Ago }</span>
 						</span>
 					</div>
@@ -208,6 +241,23 @@ templ NetworkBoard(entries []NetEntry, counts map[string]int64) {
 		</div>
 	}
 	@Counts(counts)
+}
+
+templ unitCount(entries []UnitEntry, key string) {
+	{{ n := 0 }}
+	for _, e := range entries {
+		if e.Key == key || (key == "prayer" && (e.Key == "rest" || e.Key == "radio_down")) {
+			{{ n++ }}
+		}
+	}
+	<span class={ "rounded-[var(--radius-field)] px-2 py-1.5 text-white", unitTone(key) }>
+		if key == "prayer" {
+			غير متاح
+		} else {
+			{ unitLabel(key) }
+		}
+		<b class="num ms-1">{ Itoa(int64(n)) }</b>
+	</span>
 }
 
 func shortTime(t string) string {

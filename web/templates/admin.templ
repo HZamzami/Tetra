@@ -20,7 +20,7 @@ templ AdminShell(p AdminPage, title string) {
 			<nav class="flex flex-row flex-wrap gap-1.5 lg:sticky lg:top-0 lg:flex-col lg:self-start" aria-label="أقسام الإدارة">
 				@adminLink("/admin/users", "المستخدمون", p.Active == "users")
 				@adminLink("/admin/contacts", "دليل الرموز", p.Active == "contacts")
-				@adminLink("/admin/codes", "رموز الحالات", p.Active == "codes")
+				@adminLink("/admin/codes", "الرموز", p.Active == "codes")
 				@adminLink("/admin/settings", "القنوات والورديات", p.Active == "settings")
 				@adminLink("/admin/import", "استيراد من Excel", p.Active == "import")
 				@adminLink("/admin/audit", "سجل العمليات", p.Active == "audit")
@@ -146,45 +146,60 @@ templ AdminContacts(p AdminPage, contacts []directory.Contact, q string, onlyFix
 }
 
 // ── Case codes ──
-templ AdminCodes(p AdminPage, codes []directory.CaseCode) {
-	@AdminShell(p, "رموز الحالات") {
+templ AdminCodes(p AdminPage, codes []directory.CaseCode, types []directory.CallType) {
+	@AdminShell(p, "الرموز") {
 		<details class="panel mb-4 p-5">
-			<summary class="font-sign font-semibold">إضافة رمز حالة</summary>
-			@codeForm(directory.CaseCode{Active: true}, "/admin/codes")
+			<summary class="font-sign font-semibold">إضافة رمز</summary>
+			@codeForm(directory.CaseCode{Active: true, Type: "incident"}, "/admin/codes", types)
 		</details>
-		<div class="flex flex-col gap-1.5">
-			for _, c := range codes {
-				<details class={ "panel px-5 py-3", templ.KV("opacity-60", !c.Active) }>
-					<summary class="flex items-center gap-3">
-						<span class="num min-w-24 font-sign text-lg font-bold">{ c.Code }</span>
-						<span class="min-w-0 flex-1 truncate">{ c.Description }</span>
-						<span class="hidden text-xs text-ink-3 md:inline">{ c.Type }</span>
-						<span class={ "seg-opt h-8 px-2.5 text-xs", RiskTone(firstRisk(c.RiskText())) } aria-pressed="true">{ c.RiskText() }</span>
-					</summary>
-					@codeForm(c, "/admin/codes/"+Itoa(c.ID))
-				</details>
-			}
-		</div>
+		for _, t := range types {
+			<h2 class="mb-2 mt-5 font-sign text-[1.05rem] font-semibold">{ t.Name }</h2>
+			<div class="flex flex-col gap-1.5">
+				for _, c := range codes {
+					if c.Type == t.Code {
+						<details class={ "panel px-5 py-2.5", templ.KV("opacity-60", !c.Active) }>
+							<summary class="flex items-center gap-3">
+								<span class="num min-w-24 font-sign font-bold">{ c.Code }</span>
+								<span class="min-w-0 flex-1 truncate">{ c.Description }</span>
+								<span class="hidden text-xs text-ink-3 md:inline">{ c.Category }</span>
+								if len(c.Levels) > 0 {
+									<span class={ "seg-opt h-7 px-2 text-xs", RiskTone(firstRisk(c.RiskText())) } aria-pressed="true">{ c.RiskText() }</span>
+								}
+							</summary>
+							@codeForm(c, "/admin/codes/"+Itoa(c.ID), types)
+						</details>
+					}
+				}
+			</div>
+		}
 	}
 }
 
-templ codeForm(c directory.CaseCode, action string) {
+templ codeForm(c directory.CaseCode, action string, types []directory.CallType) {
 	<form method="post" action={ templ.SafeURL(action) } class="mt-3 grid gap-2.5 md:grid-cols-4">
+		<div>
+			<label class="label">نوع النداء</label>
+			<select name="call_type" class="field">
+				for _, t := range types {
+					<option value={ t.Code } selected?={ t.Code == c.Type }>{ t.Name }</option>
+				}
+			</select>
+		</div>
 		<div><label class="label">الرمز</label><input name="code" value={ c.Code } class="field" required/></div>
-		<div><label class="label">النوع</label><input name="type" value={ c.Type } class="field" placeholder="الحالة:9"/></div>
 		<div class="md:col-span-2"><label class="label">الوصف</label><input name="description" value={ c.Description } class="field" required/></div>
-		<div class="md:col-span-2"><label class="label">مستويات الخطورة (مفصولة بفاصلة)</label><input name="risk_options" value={ riskDefault(c) } class="field"/><p class="hint mt-1">مثال: 1 ضعيف, 5 متوسط, 10 مرتفع — أو: جزئي, كلي — أو: لا ينطبق</p></div>
-		<div class="flex items-end"><label class="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="active" value="1" checked?={ c.Active } class="size-5"/> مفعّل</label></div>
-		<div></div>
+		<div><label class="label">الفئة</label><input name="category" value={ c.Category } class="field" placeholder="مثال: الحوادث والطوارئ"/></div>
+		<div><label class="label">مفتاح النظام (اختياري)</label><input name="key" value={ c.Key } class="field num" dir="ltr" placeholder="available, clear…"/></div>
+		<div class="md:col-span-2"><label class="label">مستويات الخطورة (مفصولة بفاصلة)</label><input name="risk_options" value={ riskDefault(c) } class="field"/></div>
 		<div><label class="label">جهات منى</label><input name="st_mina" value={ c.StationsText("منى") } class="field"/></div>
 		<div><label class="label">جهات مزدلفة</label><input name="st_muzdalifa" value={ c.StationsText("مزدلفة") } class="field"/></div>
-		<div class="md:col-span-2"><label class="label">جهات عرفات</label><input name="st_arafat" value={ c.StationsText("عرفات") } class="field"/></div>
-		<p class="hint md:col-span-4">افصل بين الجهات بعلامة / مثال: أمن/محطة تنسيق/محطة سلامة</p>
-		<div class="md:col-span-4"><label class="label">نص افتراضي للسجل (اختياري)</label><textarea name="default_log" rows="2" class="field">{ c.DefaultLog }</textarea></div>
+		<div><label class="label">جهات عرفات</label><input name="st_arafat" value={ c.StationsText("عرفات") } class="field"/></div>
+		<div class="flex items-end"><label class="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="active" value="1" checked?={ c.Active } class="size-5"/> مفعّل</label></div>
+		<p class="hint md:col-span-4">الجهات للبلاغات فقط، افصل بينها بعلامة / . مثال: أمن/محطة تنسيق/محطة سلامة</p>
+		<div class="md:col-span-4"><label class="label">نص افتراضي (للتعاميم)</label><textarea name="default_log" rows="2" class="field field-area">{ c.DefaultText }</textarea></div>
 		<div class="flex gap-2 md:col-span-4">
 			<button class="btn btn-primary">حفظ</button>
 			if c.ID != 0 {
-				<button class="btn btn-danger" formaction={ templ.SafeURL(action + "/delete") } onclick="return confirm('حذف رمز الحالة؟ النداءات السابقة تحتفظ بالوصف.')">@IconTrash() حذف</button>
+				<button class="btn btn-danger" formaction={ templ.SafeURL(action + "/delete") } onclick="return confirm('حذف الرمز؟ إن كان مستخدماً سيتم إيقافه فقط.')">@IconTrash() حذف</button>
 			}
 		</div>
 	</form>
@@ -328,7 +343,7 @@ func boolStr(b bool) string {
 }
 
 func riskDefault(c directory.CaseCode) string {
-	if c.ID == 0 {
+	if c.ID == 0 && c.Type == "incident" {
 		return "1 ضعيف, 5 متوسط, 10 مرتفع"
 	}
 	return c.RiskText()

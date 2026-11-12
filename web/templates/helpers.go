@@ -98,8 +98,20 @@ type StationState struct {
 	Source   string `json:"source"`
 }
 
+type NoteEdit struct {
+	ID     int64  `json:"id"`
+	Text   string `json:"text"`
+	Delete bool   `json:"delete,omitempty"`
+}
+
+type NewNote struct {
+	At   string `json:"at"`
+	Text string `json:"text"`
+}
+
 type CallState struct {
 	ID         int64          `json:"id"`
+	Type       string         `json:"type"`
 	Date       string         `json:"date"`
 	Time       string         `json:"time"`
 	Manual     bool           `json:"manual"`
@@ -107,26 +119,37 @@ type CallState struct {
 	Channel    string         `json:"channel"`
 	CallerCode string         `json:"callerCode"`
 	Requested  []string       `json:"requested"`
+	Responses  []string       `json:"responses"`
 	CaseCode   string         `json:"caseCode"`
 	Level      string         `json:"level"`
 	Location   string         `json:"location"`
-	Log        string         `json:"log"`
+	Site       string         `json:"site"`
+	Lat        *float64       `json:"lat"`
+	Lng        *float64       `json:"lng"`
 	Notes      string         `json:"notes"`
 	Status     string         `json:"status"`
 	MalikRef   string         `json:"malikRef"`
 	Stations   []StationState `json:"stations"`
 	StartedAt  int64          `json:"startedAt"`
+	Events     []calls.Event  `json:"events"`
+	NewNotes   []NewNote      `json:"newNotes"`
+	NoteEdits  []NoteEdit     `json:"noteEdits"`
 }
 
 func StateFromFull(f calls.Full) CallState {
 	s := CallState{
-		ID: f.ID, Date: f.CallDate, Time: f.CallTime, Manual: true, OfficerID: f.OfficerUserID,
-		Channel: f.Channel, CallerCode: f.CallerCode, Requested: f.Parties, CaseCode: f.CaseCode,
-		Level: f.Level, Location: f.Location, Log: f.CallLog, Notes: f.Notes, Status: f.Status,
-		MalikRef: f.MalikRef, Stations: []StationState{},
+		ID: f.ID, Type: f.Type, Date: f.CallDate, Time: f.CallTime, Manual: true, OfficerID: f.OfficerUserID,
+		Channel: f.Channel, CallerCode: f.CallerCode, CaseCode: f.CaseCode, Level: f.Level, Location: f.Location,
+		Site: f.Site, Lat: f.Lat, Lng: f.Lng, Notes: f.Notes, Status: f.Status, MalikRef: f.MalikRef,
+		Stations: []StationState{}, Requested: []string{}, Responses: []string{}, Events: f.Events,
+		NewNotes: []NewNote{}, NoteEdits: []NoteEdit{},
 	}
-	if len(s.Requested) == 0 && f.RequestedCode != "" {
-		s.Requested = []string{f.RequestedCode}
+	if s.Events == nil {
+		s.Events = []calls.Event{}
+	}
+	for _, p := range f.Parties {
+		s.Requested = append(s.Requested, p.Code)
+		s.Responses = append(s.Responses, p.Response)
 	}
 	for _, st := range f.Stations {
 		s.Stations = append(s.Stations, StationState{Name: st.Name, Prepared: st.PreparedAt != nil, Arrived: st.ArrivedAt != nil, Source: st.Source})
@@ -134,12 +157,22 @@ func StateFromFull(f calls.Full) CallState {
 	return s
 }
 
+// StateFromInput rebuilds the form after a validation error (events re-added by caller).
 func StateFromInput(in calls.Input) CallState {
 	s := CallState{
-		ID: in.ID, Date: in.Date, Time: in.Time, Manual: true, OfficerID: in.OfficerID, Channel: in.Channel,
-		CallerCode: in.CallerCode, Requested: in.Requested, CaseCode: in.CaseCode, Level: in.Level,
-		Location: in.Location, Log: in.Log, Notes: in.Notes, Status: in.Status, MalikRef: in.MalikRef,
-		StartedAt: in.StartedAt, Stations: []StationState{},
+		ID: in.ID, Type: in.Type, Date: in.Date, Time: in.Time, Manual: true, OfficerID: in.OfficerID, Channel: in.Channel,
+		CallerCode: in.CallerCode, Requested: in.Requested, Responses: in.Responses, CaseCode: in.CaseCode, Level: in.Level,
+		Location: in.Location, Site: in.Site, Lat: in.Lat, Lng: in.Lng, Notes: in.Notes, Status: in.Status, MalikRef: in.MalikRef,
+		StartedAt: in.StartedAt, Stations: []StationState{}, Events: []calls.Event{}, NewNotes: []NewNote{}, NoteEdits: []NoteEdit{},
+	}
+	if s.Requested == nil {
+		s.Requested, s.Responses = []string{}, []string{}
+	}
+	for _, n := range in.NewNotes {
+		s.NewNotes = append(s.NewNotes, NewNote{At: n.At, Text: n.Text})
+	}
+	for _, n := range in.NoteEdits {
+		s.NoteEdits = append(s.NoteEdits, NoteEdit{ID: n.ID, Text: n.Text, Delete: n.Delete})
 	}
 	for _, st := range in.Stations {
 		s.Stations = append(s.Stations, StationState{Name: st.Name, Prepared: st.Prepared, Arrived: st.Arrived, Source: st.Source})
@@ -147,12 +180,32 @@ func StateFromInput(in calls.Input) CallState {
 	return s
 }
 
+// ToInput converts the posted state into the service input.
+func (s CallState) ToInput() calls.Input {
+	in := calls.Input{
+		ID: s.ID, Type: s.Type, Date: s.Date, Time: s.Time, OfficerID: s.OfficerID, Channel: s.Channel, CallerCode: s.CallerCode,
+		Requested: s.Requested, Responses: s.Responses, CaseCode: s.CaseCode, Level: s.Level, Location: s.Location,
+		Site: s.Site, Lat: s.Lat, Lng: s.Lng, Notes: s.Notes, Status: s.Status, MalikRef: s.MalikRef, StartedAt: s.StartedAt,
+	}
+	for _, x := range s.Stations {
+		in.Stations = append(in.Stations, calls.Station{Name: x.Name, Prepared: x.Prepared, Arrived: x.Arrived, Source: x.Source})
+	}
+	for _, n := range s.NewNotes {
+		in.NewNotes = append(in.NewNotes, calls.NoteInput{At: n.At, Text: n.Text})
+	}
+	for _, n := range s.NoteEdits {
+		in.NoteEdits = append(in.NoteEdits, calls.NoteEdit{ID: n.ID, Text: n.Text, Delete: n.Delete})
+	}
+	return in
+}
+
 // NewState is a blank call for the given officer at time now.
 func NewState(now time.Time, officerID int64) CallState {
 	c, d := calls.Clock(now)
 	return CallState{
-		Date: d, Time: c, OfficerID: officerID, Location: directory.Locations[0],
-		Status: calls.StatusOpen, Requested: []string{}, Stations: []StationState{}, StartedAt: now.Unix(),
+		Type: directory.TypeIncident, Date: d, Time: c, OfficerID: officerID, Location: directory.Locations[0],
+		Status: calls.StatusOpen, Requested: []string{}, Responses: []string{}, Stations: []StationState{}, StartedAt: now.Unix(),
+		Events: []calls.Event{}, NewNotes: []NewNote{}, NoteEdits: []NoteEdit{},
 	}
 }
 
@@ -166,6 +219,7 @@ type FormVM struct {
 	Audit    []gen.ListAuditRow
 	CanEdit  bool
 	CanDel   bool
+	UserID   int64
 }
 
 func (f FormVM) IsNew() bool { return f.State.ID == 0 }
@@ -200,11 +254,13 @@ type dirContact struct {
 type dirCode struct {
 	C   string              `json:"c"`
 	D   string              `json:"d"`
-	T   string              `json:"t"`
+	T   string              `json:"t"`   // call type code
+	Cat string              `json:"cat"` // category
+	K   string              `json:"k,omitempty"`
 	R   []string            `json:"r"`
 	Num bool                `json:"num"`
-	St  map[string][]string `json:"st"`
-	Log string              `json:"log,omitempty"`
+	St  map[string][]string `json:"st,omitempty"`
+	Txt string              `json:"txt,omitempty"`
 }
 
 type dirShift struct {
@@ -212,28 +268,48 @@ type dirShift struct {
 	S int    `json:"s"`
 }
 
+type dirType struct {
+	C   string `json:"c"`
+	N   string `json:"n"`
+	Def string `json:"def"` // default status label
+}
+
 func DirJSON(dir *directory.Directory) string {
 	var out struct {
-		Contacts []dirContact   `json:"contacts"`
-		Codes    []dirCode      `json:"codes"`
-		Quick    []calls.Quick  `json:"quick"`
-		Shifts   []dirShift     `json:"shifts"`
-		Assess   string         `json:"assess"`
+		Contacts []dirContact `json:"contacts"`
+		Codes    []dirCode    `json:"codes"`
+		Types    []dirType    `json:"types"`
+		Shifts   []dirShift   `json:"shifts"`
+		Assess   string       `json:"assess"`
+		Stations map[string]string `json:"homeStation"` // call-sign → station
 	}
+	out.Stations = map[string]string{}
 	for _, c := range dir.Contacts() {
 		out.Contacts = append(out.Contacts, dirContact{C: c.Code, N: c.Name, D: c.Department, P: c.Phone, K: PlateClass(c.Department)})
+		if c.Station != "" {
+			out.Stations[c.Code] = c.Station
+		}
 	}
 	for _, c := range dir.Codes() {
-		st := map[string][]string{}
-		for _, l := range directory.Locations {
-			st[l] = c.Stations(l)
+		dc := dirCode{C: c.Code, D: c.Description, T: c.Type, Cat: c.Category, K: c.Key, R: c.Risks(), Num: c.NumericRisk(), Txt: c.DefaultText}
+		if c.Type == directory.TypeIncident {
+			dc.St = map[string][]string{}
+			for _, l := range directory.Locations {
+				dc.St[l] = c.Stations(l)
+			}
 		}
-		out.Codes = append(out.Codes, dirCode{C: c.Code, D: c.Description, T: c.Type, R: c.Risks(), Num: c.NumericRisk(), St: st, Log: c.DefaultLog})
+		out.Codes = append(out.Codes, dc)
+	}
+	for _, t := range dir.CallTypes() {
+		def := calls.StatusOpen
+		if t.DefaultStatus == "closed" {
+			def = calls.StatusClosed
+		}
+		out.Types = append(out.Types, dirType{C: t.Code, N: t.Name, Def: def})
 	}
 	for _, s := range dir.Shifts() {
 		out.Shifts = append(out.Shifts, dirShift{N: s.Name, S: s.Start})
 	}
-	out.Quick = calls.QuickPhrases
 	out.Assess = calls.LevelAssessing
 	b, _ := json.Marshal(out)
 	return string(b)
@@ -269,5 +345,6 @@ func Plural(n int, one, many string) string {
 	return many
 }
 
-var StatusOpen, StatusClosed = calls.StatusOpen, calls.StatusClosed
+var StatusOpen, StatusInProgress, StatusClosed = calls.StatusOpen, calls.StatusInProgress, calls.StatusClosed
+var Statuses = calls.Statuses
 var Locations = directory.Locations

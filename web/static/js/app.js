@@ -70,7 +70,7 @@
       dismiss(id) { this.items = this.items.filter((t) => t.id !== id); },
     });
 
-    A.store("form", { id: 0 }); // which call is open (highlights the rail row)
+    A.store("form", { id: 0, type: "incident" }); // which call is open (highlights the rail row)
 
     A.store("park", {
       slots: store.get("tetra.park") || [null, null],
@@ -122,7 +122,11 @@
     // ── Code picker (contacts or case codes) ──
     A.data("picker", (kind, placeholder = "") => ({
       kind, placeholder, value: "", q: "", open: false, hi: 0,
-      list() { return kind === "codes" ? A.store("dir").codes : A.store("dir").contacts; },
+      list() {
+        if (kind !== "codes") return A.store("dir").contacts;
+        const t = A.store("form").type || "incident";
+        return A.store("dir").codes.filter((c) => c.t === t);
+      },
       results() {
         const q = fold(this.q);
         const all = this.list();
@@ -162,14 +166,19 @@
 
     // ── The call form ──
     A.data("callForm", () => ({
-      s: {}, peekOpen: false, peekCode: "", draftOffer: false, _timer: null,
-      logTab: "log", rawLog: false, draftLine: "", ctxOpen: false, _dupTimer: null,
+      s: {}, peekOpen: false, peekCode: "", draftOffer: false, _timer: null, user: 0,
+      logTab: "log", draftLine: "", ctxOpen: false, _dupTimer: null, editing: 0, editText: "",
 
       init() {
         this.s = JSON.parse(this.$el.dataset.state);
-        if (!this.s.requested || !this.s.requested.length) this.s.requested = [""];
+        this.user = Number(this.$el.dataset.user || 0);
+        this.normalize();
+        this.savedResp = Object.fromEntries(this.s.requested.map((r, i) => [r, this.s.responses[i]]));
         A.store("form").id = this.s.id;
+        A.store("form").type = this.s.type;
+        this.$watch("s.type", (t) => (A.store("form").type = t));
         this.$watch("s.caseCode", (v, old) => this.onCode(v, old));
+        this.$watch("s.requested", () => this.syncPartyStations());
         this.$watch("$store.clock.time", () => {
           if (!this.s.id && !this.s.manual) { this.s.time = A.store("clock").time; this.s.date = A.store("clock").date; }
         });
@@ -177,22 +186,52 @@
           if (!this.s.channel) this.s.channel = store.get("tetra.channel") || "";
           this.$watch("s.channel", (v) => store.set("tetra.channel", v));
           const d = store.get("tetra.draft");
-          if (d && this.isBlank() && (d.caseCode || d.callerCode || (d.log || "").trim())) this.draftOffer = true;
+          if (d && this.isBlank() && (d.caseCode || d.callerCode || (d.newNotes || []).length)) this.draftOffer = true;
           this._timer = setInterval(() => this.saveDraft(), 4000);
         }
         this._onRestore = (e) => this.load(e.detail);
         this._onActing = (e) => { if (!this.s.id) this.s.officerId = e.detail.id; };
         window.addEventListener("restore-call", this._onRestore);
-        if (!this.s.id) this.$nextTick(() => setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) this.focusFlow("caller"); }, 60));
         window.addEventListener("acting-changed", this._onActing);
+        if (!this.s.id) this.$nextTick(() => setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) this.focusFlow("caller"); }, 60));
       },
       destroy() {
         clearInterval(this._timer);
         window.removeEventListener("restore-call", this._onRestore);
         window.removeEventListener("acting-changed", this._onActing);
       },
+      normalize() {
+        const s = this.s;
+        s.type = s.type || "incident";
+        s.requested = s.requested && s.requested.length ? s.requested : [""];
+        s.responses = s.responses || [];
+        while (s.responses.length < s.requested.length) s.responses.push("pending");
+        s.events = s.events || []; s.newNotes = s.newNotes || []; s.noteEdits = s.noteEdits || [];
+        s.stations = s.stations || []; s.notes = s.notes || ""; s.site = s.site || "";
+      },
 
+      // ── call types ──
       get code() { return A.store("dir").codeMap[this.s.caseCode] || null; },
+      typeName(t) { const x = A.store("dir").types.find((y) => y.c === t); return x ? x.n : t; },
+      usesCaller() { return this.s.type !== "broadcast"; },
+      usesRequested() { return ["incident", "patch", "request", "violation"].includes(this.s.type); },
+      usesLocation() { return this.s.type === "incident" || this.s.type === "request"; },
+      codesOfType() { return A.store("dir").codes.filter((c) => c.t === this.s.type); },
+      fewCodes() { return ["unit_status", "radio_check", "patch", "request"].includes(this.s.type); },
+      setTypeIdx(i) { const t = A.store("dir").types[i]; if (t) this.setType(t.c); },
+      setType(t) {
+        if (this.s.type === t) return;
+        this.s.type = t;
+        A.store("form").type = t;
+        if (this.code && this.code.t !== t) { this.s.caseCode = ""; this.s.level = ""; }
+        if (!this.usesLocation()) this.s.stations = [];
+        if (!this.s.id) {
+          const def = A.store("dir").types.find((x) => x.c === t);
+          if (def) this.s.status = def.def;
+        }
+        this.$nextTick(() => this.focusFlow(this.usesCaller() && !this.s.callerCode ? "caller" : (this.usesRequested() ? "req" : "code")));
+      },
+      pickCode(c) { this.s.caseCode = c; this.$nextTick(() => this.focusFlow("risk")); },
 
       risks() {
         const c = this.code;
@@ -205,28 +244,157 @@
         if (/^1 |طبيعية|^تعميم$/.test(r)) return "tone-ok";
         return "tone-ink";
       },
-      // ── live road sign ──
       riskColor(l) {
         if (!l || l === "لا ينطبق") return "transparent";
         return { "tone-alarm": "var(--alarm)", "tone-warn": "var(--warn)", "tone-ok": "var(--ok)" }[this.riskTone(l)] || "var(--ink-3)";
       },
-      doneCount() {
-        const p = this.s.stations.filter((x) => x.prepared).length, a = this.s.stations.filter((x) => x.arrived).length;
-        return `تحضير ${p}/${this.s.stations.length} · وصول ${a}/${this.s.stations.length}`;
+      onCode(v, old) {
+        if (v === old) return;
+        const risks = this.risks();
+        if (!risks.includes(this.s.level)) this.s.level = risks.length === 1 ? risks[0] : "";
+        this.rebuildStations(this.code);
       },
-      signReady() { return !!(this.s.callerCode || this.s.caseCode || this.reqList().length); },
+      setLocation(loc) { if (!this.usesLocation()) return; this.s.location = loc; this.rebuildStations(this.code); },
+      rebuildStations(c) {
+        if (this.s.type !== "incident") { this.s.stations = []; return; }
+        const prev = Object.fromEntries(this.s.stations.map((x) => [x.source + x.name, x]));
+        const main = c && c.st ? (c.st[this.s.location] || []).map((n) => prev["main" + n] || { name: n, prepared: false, arrived: false, source: "main" }) : [];
+        const extra = this.s.stations.filter((x) => x.source !== "main" && !main.some((m) => m.name === x.name));
+        this.s.stations = [...main, ...extra];
+      },
+      // A requested call-sign's home station joins the units strip automatically.
+      syncPartyStations() {
+        if (this.s.type !== "incident") return;
+        const home = A.store("dir").homeStation || {};
+        for (const r of this.s.requested.filter(Boolean)) {
+          const st = home[r];
+          if (st && !this.s.stations.some((x) => x.name === st)) this.s.stations.push({ name: st, prepared: false, arrived: false, source: "party" });
+        }
+      },
+      addPeek() {
+        const c = A.store("dir").codeMap[this.peekCode];
+        if (!c || !c.st) return;
+        for (const n of c.st[this.s.location] || []) {
+          if (!this.s.stations.some((x) => x.name === n)) this.s.stations.push({ name: n, prepared: false, arrived: false, source: "peek" });
+        }
+        this.peekCode = ""; this.peekOpen = false;
+      },
+
+      // ── parties & responses ──
       reqList() { return this.s.requested.filter(Boolean); },
-      riskNum(r) {
-        if (r === A.store("dir").assess) return "؟";
-        const m = /^(\d+)\s*(.*)$/.exec(r);
-        return m ? m[1] : r;
+      resp(i) { return this.s.responses[i] || "pending"; },
+      cycleResp(i) { const n = { pending: "responded", responded: "no_response", no_response: "pending" }; this.s.responses[i] = n[this.resp(i)]; },
+      addParty() { this.s.requested.push(""); this.s.responses.push("pending"); this.$nextTick(() => this.focusFlow("req")); },
+      removeParty(i) { this.s.requested.splice(i, 1); this.s.responses.splice(i, 1); },
+      pendingParties() { return this.s.requested.map((r, i) => (r && this.resp(i) === "pending" ? i : -1)).filter((i) => i >= 0); },
+      ackAll() { for (const i of this.pendingParties()) this.s.responses[i] = "responded"; },
+      noResponse() { const i = this.pendingParties()[0]; if (i !== undefined) this.s.responses[i] = "no_response"; },
+      requestPresence() {
+        const r = this.reqList().join(" و ") || "…";
+        this.addNote(`طلب ${this.s.callerCode || "عمليات كدانة"} حضور ${r} في الموقع${this.s.site ? " (" + this.s.site + ")" : ""}`);
       },
-      riskWord(r) {
-        if (r === A.store("dir").assess) return r;
-        const m = /^(\d+)\s*(.*)$/.exec(r);
-        return m ? m[2] : "";
+
+      // ── keyboard flow ──
+      advance(e) {
+        const from = e.target.closest("[data-flow]");
+        if (!from) return;
+        const order = { caller: this.usesRequested() ? "req" : "code", req: "code", code: "risk", risk: "line" }[from.dataset.flow];
+        this.$nextTick(() => setTimeout(() => this.focusFlow(order), 30));
       },
-      // 24h fields: accept "1405", "14:5", "14.05.30" → "14:05:30"; dates "20261112" / "12/11/2026".
+      focusFlow(name) {
+        const root = this.$root;
+        if (name === "caller" && !this.usesCaller()) name = "code";
+        if (name === "req") {
+          if (!this.usesRequested()) name = "code";
+          else {
+            const reqs = [...root.querySelectorAll('[data-flow="req"]')];
+            const empty = reqs.find((r, i) => !this.s.requested[i]);
+            if (empty) return empty.querySelector("input[role=combobox]").focus();
+            name = this.s.caseCode ? "risk" : "code";
+          }
+        }
+        if (name === "code" && this.s.caseCode) name = "risk";
+        if (name === "code" && this.fewCodes()) { const b = root.querySelector('.seg[data-flow="code"] button'); return b && b.focus(); }
+        if (name === "risk") {
+          if (!this.risks().length || this.s.level) return this.focusLine();
+          const b = root.querySelector('[data-flow="risk"] button');
+          return b ? b.focus() : this.focusLine();
+        }
+        if (name === "line") return this.focusLine();
+        const el = root.querySelector(`[data-flow="${name}"] input[role=combobox]`);
+        if (el) el.focus();
+      },
+      focusLine() { this.$nextTick(() => { this.logTab = "log"; this.$nextTick(() => this.$refs.line && this.$refs.line.focus()); }); },
+      pickRisk(i) { const r = this.risks()[i]; if (r) { this.s.level = r; this.focusLine(); } },
+
+      // ── transcript (structured events) ──
+      nowTS() { const c = A.store("clock"); return c.date + " " + c.time; },
+      addNote(text) {
+        this.s.newNotes.push({ at: this.nowTS(), text });
+        this.$nextTick(() => { const t = this.$refs.tl; if (t) t.scrollTop = t.scrollHeight; });
+      },
+      appendLine() { const t = this.draftLine.trim(); if (!t) return; this.addNote(t); this.draftLine = ""; },
+      lines() {
+        const out = [];
+        const edits = Object.fromEntries(this.s.noteEdits.map((e) => [e.id, e]));
+        for (const e of this.s.events) {
+          const ed = edits[e.id];
+          if (ed && ed.delete) continue;
+          out.push({ key: "e" + e.id, id: e.id, time: (e.at || "").slice(11, 19), text: ed ? ed.text : e.text, user: e.user,
+                     kind: e.kind === "note" ? "op" : e.kind === "closed" ? "close" : e.kind.startsWith("station") ? "unit" : "system",
+                     editable: e.kind === "note" && e.userId === this.user });
+        }
+        this.s.newNotes.forEach((n, i) => out.push({ key: "n" + i, id: -(i + 1), time: n.at.slice(11, 19), text: n.text, kind: "op", editable: true, user: "" }));
+        // preview of what the server records on save
+        const ghost = (text) => out.push({ key: "g" + text, time: "", text, kind: "ghost" });
+        if (!this.s.id && this.s.caseCode) ghost("تم استلام النداء " + this.s.caseCode);
+        this.s.requested.forEach((r, i) => {
+          if (!r || (this.savedResp || {})[r] === this.resp(i)) return;
+          if (this.resp(i) === "responded") ghost("أكد " + r + " استلام النداء");
+          if (this.resp(i) === "no_response") ghost("لم يستجب " + r + " للنداء");
+        });
+        return out;
+      },
+      startEdit(l) { this.editing = l.id; this.editText = l.text; },
+      saveEdit(l) {
+        const t = this.editText.trim();
+        if (l.id < 0) { const n = this.s.newNotes[-l.id - 1]; if (n && t) n.text = t; }
+        else if (t) { this.s.noteEdits = this.s.noteEdits.filter((e) => e.id !== l.id).concat([{ id: l.id, text: t }]); }
+        this.editing = 0;
+      },
+      deleteLine(l) {
+        if (l.id < 0) this.s.newNotes.splice(-l.id - 1, 1);
+        else this.s.noteEdits = this.s.noteEdits.filter((e) => e.id !== l.id).concat([{ id: l.id, text: "", delete: true }]);
+      },
+
+      // ── units (CAD status cycle) ──
+      unitState(st) { return st.arrived ? 2 : st.prepared ? 1 : 0; },
+      unitTitle(st) { return ["مطلوب — اضغط عند التحضير", "تم التحضير — اضغط عند الوصول", "تم الوصول — اضغط للتصفير"][this.unitState(st)] + " (الزر الأيمن للرجوع)"; },
+      pulse(el) { el.classList.remove("pulse"); void el.offsetWidth; el.classList.add("pulse"); },
+      cycle(st, el) { const n = (this.unitState(st) + 1) % 3; st.prepared = n >= 1; st.arrived = n === 2; this.pulse(el); },
+      back(st, el) { const n = this.unitState(st); if (!n) return; st.prepared = n - 1 >= 1; st.arrived = false; this.pulse(el); },
+      unitSummary() { const n = this.s.stations.length, a = this.s.stations.filter((x) => x.arrived).length; return `${a}/${n} وصلت`; },
+
+      // ── context ──
+      contact(code) { return A.store("dir").contactMap[code] || {}; },
+      plateFor(code) { const c = A.store("dir").contactMap[code]; return c ? c.k : "plate-unknown"; },
+      copyPhone(p) {
+        try { navigator.clipboard.writeText(p).then(() => A.store("toasts").push("تم نسخ الرقم " + p, "ok", 2500)); }
+        catch { A.store("toasts").push(p, "info"); }
+      },
+      loadDups() {
+        const q = this.s.callerCode || this.s.caseCode;
+        const id = this.s.id;
+        clearTimeout(this._dupTimer);
+        if (!q || !this.$refs.dups) return;
+        this._dupTimer = setTimeout(() => {
+          if (!this.$refs.dups || !this.$refs.dups.offsetParent) return;
+          htmx.ajax("GET", "/calls?tab=open&q=" + encodeURIComponent(q), { target: this.$refs.dups, swap: "innerHTML" })
+            .then(() => { const own = this.$refs.dups.querySelector(`[data-id="${id}"]`); if (own) own.remove(); });
+        }, 400);
+      },
+
+      // 24h fields
       normTime(v) {
         const d = (v || "").replace(/[^\d]/g, " ").trim().split(/\s+/).filter(Boolean);
         let h, m, sec;
@@ -244,182 +412,35 @@
         if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
         return t;
       },
-      locationEdge() {
-        return { "منى": "!border-s-mina", "مزدلفة": "!border-s-muzdalifa", "عرفات": "!border-s-arafat" }[this.s.location] || "";
-      },
-      stationPlate(name) {
-        // Stations are departments-as-places: keep them neutral slate.
-        return "plate-3";
-      },
-
-      // Changing the case code resets level and main stations.
-      onCode(v, old) {
-        if (v === old) return;
-        const c = this.code;
-        const risks = this.risks();
-        if (!risks.includes(this.s.level)) this.s.level = risks.length === 1 ? risks[0] : "";
-        this.rebuildStations(c);
-      },
-      setLocation(loc) {
-        this.s.location = loc;
-        this.rebuildStations(this.code);
-      },
-      rebuildStations(c) {
-        const prev = Object.fromEntries(this.s.stations.map((x) => [x.source + x.name, x]));
-        const main = c ? (c.st[this.s.location] || []).map((n) => prev["main" + n] || { name: n, prepared: false, arrived: false, source: "main" }) : [];
-        const peek = this.s.stations.filter((x) => x.source === "peek" && !main.some((m) => m.name === x.name));
-        this.s.stations = [...main, ...peek];
-      },
-      addPeek() {
-        const c = A.store("dir").codeMap[this.peekCode];
-        if (!c) return;
-        for (const n of c.st[this.s.location] || []) {
-          if (!this.s.stations.some((x) => x.name === n)) this.s.stations.push({ name: n, prepared: false, arrived: false, source: "peek" });
-        }
-        this.peekCode = ""; this.peekOpen = false;
-      },
-
-      addQuick(q) {
-        const ck = A.store("clock");
-        const req = this.s.requested.filter(Boolean).join(" و ");
-        const text = q.text.replaceAll("{c}", this.s.callerCode || "…").replaceAll("{r}", req || "…")
-          .replaceAll("{time}", iso(ck.time)).replaceAll("{date}", iso(ck.date));
-        this.pushLine(text, q.text.includes("{time}"));
-        if (q.code && !this.s.caseCode) this.s.caseCode = q.code;
-        if (q.status) this.s.status = q.status;
-      },
-
-      // ── keyboard flow: each pick jumps to the next blank (caller → requested → code → risk → log) ──
-      advance(e) {
-        const from = e.target.closest("[data-flow]");
-        if (!from) return;
-        const order = { caller: "req", req: "code", code: "risk", risk: "line" }[from.dataset.flow];
-        this.$nextTick(() => setTimeout(() => this.focusFlow(order), 30));
-      },
-      focusFlow(name) {
-        const root = this.$root;
-        if (name === "req") {
-          const reqs = [...root.querySelectorAll('[data-flow="req"]')];
-          const empty = reqs.find((r, i) => !this.s.requested[i]);
-          if (empty) return empty.querySelector("input[role=combobox]").focus();
-          name = this.s.caseCode ? "risk" : "code";
-        }
-        if (name === "code" && this.s.caseCode) name = "risk";
-        if (name === "risk") {
-          if (!this.risks().length || this.s.level) return this.focusLine();
-          const b = root.querySelector('[data-flow="risk"] button');
-          return b ? b.focus() : this.focusLine();
-        }
-        if (name === "line") return this.focusLine();
-        const el = root.querySelector(`[data-flow="${name}"] input[role=combobox]`);
-        if (el) el.focus();
-      },
-      focusLine() { this.$nextTick(() => { this.logTab = "log"; this.rawLog = false; this.$nextTick(() => this.$refs.line && this.$refs.line.focus()); }); },
-      pickRisk(i) { const r = this.risks()[i]; if (r) { this.s.level = r; this.focusLine(); } },
-
-      // ── transcript ──
-      pushLine(text, hasTime) {
-        const line = hasTime ? text : iso(A.store("clock").time) + " " + text;
-        this.s.log = (this.s.log ? this.s.log.trimEnd() + "\n" : "") + line;
-        this.$nextTick(() => { const t = this.$refs.tl; if (t) t.scrollTop = t.scrollHeight; });
-      },
-      appendLine() {
-        const t = this.draftLine.trim();
-        if (!t) return;
-        this.pushLine(t, false);
-        this.draftLine = "";
-      },
-      lines() {
-        const out = [];
-        const timeIn = /بتمام الساعة\s*\u2066?(\d{1,2}:\d{2}(?::\d{2})?)/;
-        const lead = /^\u2066?(\d{1,2}:\d{2}(?::\d{2})?)\u2069?\s+/;
-        for (let raw of (this.s.log || "").split("\n")) {
-          raw = raw.trim();
-          if (!raw || raw.startsWith("تم تحضير ") || raw.startsWith("تم وصول ")) continue;
-          let time = "", text = raw, m;
-          if ((m = lead.exec(text))) { time = m[1]; text = text.slice(m[0].length); }
-          else if ((m = timeIn.exec(text))) { time = m[1]; }
-          const kind = text.startsWith("تم إغلاق") ? "close"
-            : /^(تم استلام طلب|تم فتح النداء)/.test(text) ? "system" : "op";
-          if (kind !== "op") text = text.replace(/\s*بتمام الساعة.*$/, "");
-          out.push({ time, text: text.replace(/[\u2066-\u2069]/g, ""), kind });
-        }
-        // live station summary (rebuilt by the server on save)
-        const p = this.s.stations.filter((x) => x.prepared).map((x) => x.name);
-        const a = this.s.stations.filter((x) => x.arrived).map((x) => x.name);
-        if (p.length) out.push({ time: "", text: "تم تحضير " + p.join("، "), kind: "unit" });
-        if (a.length) out.push({ time: "", text: "تم وصول " + a.join("، "), kind: "unit" });
-        // what the server will add on save
-        if (!this.s.id && this.s.caseCode) out.push({ time: "", text: "تم استلام طلب رقم " + this.s.caseCode, kind: "ghost" });
-        if (!this.s.id && this.s.status === "مفتوح" && this.s.caseCode) out.push({ time: "", text: "تم فتح النداء", kind: "ghost" });
-        return out;
-      },
-
-      // ── units (CAD status cycle) ──
-      unitState(st) { return st.arrived ? 2 : st.prepared ? 1 : 0; },
-      unitTitle(st) { return ["مطلوب — اضغط عند التحضير", "تم التحضير — اضغط عند الوصول", "تم الوصول — اضغط للتصفير"][this.unitState(st)] + " (الزر الأيمن للرجوع)"; },
-      pulse(el) { el.classList.remove("pulse"); void el.offsetWidth; el.classList.add("pulse"); },
-      cycle(st, el) {
-        const n = (this.unitState(st) + 1) % 3;
-        st.prepared = n >= 1; st.arrived = n === 2; this.pulse(el);
-      },
-      back(st, el) {
-        const n = this.unitState(st);
-        if (!n) return;
-        st.prepared = n - 1 >= 1; st.arrived = false; this.pulse(el);
-      },
-      unitSummary() {
-        const n = this.s.stations.length, p = this.s.stations.filter((x) => x.prepared).length, a = this.s.stations.filter((x) => x.arrived).length;
-        return `${a}/${n} وصلت`;
-      },
-
-      // ── context ──
-      contact(code) { return A.store("dir").contactMap[code] || {}; },
-      plateFor(code) { const c = A.store("dir").contactMap[code]; return c ? c.k : "plate-unknown"; },
-      copyPhone(p) {
-        try { navigator.clipboard.writeText(p).then(() => A.store("toasts").push("تم نسخ الرقم " + p, "ok", 2500)); }
-        catch { A.store("toasts").push(p, "info"); }
-      },
-      loadDups() {
-        const q = this.s.callerCode || this.s.caseCode;
-        const id = this.s.id;
-        clearTimeout(this._dupTimer);
-        if (!q || !this.$refs.dups) return;
-        this._dupTimer = setTimeout(() => {
-          if (getComputedStyle(this.$refs.dups).display === "none" || !this.$refs.dups.offsetParent) return;
-          htmx.ajax("GET", "/calls?tab=open&q=" + encodeURIComponent(q), { target: this.$refs.dups, swap: "innerHTML" })
-            .then(() => { const own = this.$refs.dups.querySelector(`[data-id="${id}"]`); if (own) own.remove(); });
-        }, 400);
-      },
-
-      snapNow() {
-        this.s.manual = false;
-        this.s.time = A.store("clock").time; this.s.date = A.store("clock").date;
-      },
+      snapNow() { this.s.manual = false; this.s.time = A.store("clock").time; this.s.date = A.store("clock").date; },
 
       payloadJSON() {
-        return JSON.stringify({ ...this.s, requested: this.s.requested.filter(Boolean) });
+        const req = [], resp = [];
+        this.s.requested.forEach((r, i) => { if (r) { req.push(r); resp.push(this.resp(i)); } });
+        return JSON.stringify({ ...this.s, requested: req, responses: resp, events: [] });
       },
 
+      // ── park / draft ──
       isBlank() {
-        return !this.s.id && !this.s.callerCode && !this.s.caseCode && !(this.s.log || "").trim() && !this.s.requested.filter(Boolean).length;
+        return !this.s.id && !this.s.callerCode && !this.s.caseCode && !this.s.newNotes.length && !this.s.requested.filter(Boolean).length;
       },
       blank() {
         const ck = A.store("clock");
-        return { id: 0, date: ck.date, time: ck.time, manual: false, officerId: this.s.officerId, channel: this.s.channel,
-                 callerCode: "", requested: [""], caseCode: "", level: "", location: this.s.location, log: "", notes: "",
-                 status: "مفتوح", malikRef: "", stations: [], startedAt: Math.floor(Date.now() / 1000) };
+        return { id: 0, type: this.s.type, date: ck.date, time: ck.time, manual: false, officerId: this.s.officerId, channel: this.s.channel,
+                 callerCode: "", requested: [""], responses: ["pending"], caseCode: "", level: "", location: this.s.location || "منى", site: "",
+                 lat: null, lng: null, notes: "", status: (A.store("dir").types.find((x) => x.c === this.s.type) || {}).def || "مفتوح",
+                 malikRef: "", stations: [], startedAt: Math.floor(Date.now() / 1000), events: [], newNotes: [], noteEdits: [] };
       },
       load(state) {
-        if (this.s.id) { // editing a saved call: restore into a fresh new-call form
+        if (this.s.id) {
           htmx.ajax("GET", "/calls/new", { target: "#call-form", swap: "outerHTML" }).then(() =>
             window.dispatchEvent(new CustomEvent("restore-call", { detail: state })));
           return;
         }
         if (!this.isBlank() && !A.store("park").put(JSON.parse(JSON.stringify(this.s)))) return;
         this.s = { ...this.blank(), ...state };
+        this.normalize();
         this.draftOffer = false;
-        if (!this.s.requested.length) this.s.requested = [""];
       },
       park() {
         if (this.s.id) return;
@@ -433,15 +454,8 @@
         if (!this.isBlank() && !confirm("مسح كل ما كُتب في هذا النداء؟")) return;
         this.s = this.blank(); store.del("tetra.draft");
       },
-      saveDraft() {
-        if (this.s.id) return;
-        if (this.isBlank()) store.del("tetra.draft"); else store.set("tetra.draft", this.s);
-      },
-      restoreDraft() {
-        const d = store.get("tetra.draft");
-        if (d) this.s = { ...this.blank(), ...d, id: 0 };
-        this.draftOffer = false;
-      },
+      saveDraft() { if (this.s.id) return; if (this.isBlank()) store.del("tetra.draft"); else store.set("tetra.draft", this.s); },
+      restoreDraft() { const d = store.get("tetra.draft"); if (d) { this.s = { ...this.blank(), ...d, id: 0 }; this.normalize(); } this.draftOffer = false; },
       discardDraft() { store.del("tetra.draft"); this.draftOffer = false; },
     }));
   });
@@ -456,6 +470,10 @@
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
     if (e.altKey && (e.key === "n" || e.key === "N" || e.code === "KeyN")) { e.preventDefault(); const b = document.getElementById("new-call"); if (b) b.click(); }
     else if (e.key === "/" && !typing) { const s = document.getElementById("rail-search"); if (s) { e.preventDefault(); s.focus(); } }
+    else if (/^F[2-8]$/.test(e.key)) {
+      const f = document.getElementById("call-form");
+      if (f && window.Alpine) { e.preventDefault(); e.stopPropagation(); Alpine.$data(f).setTypeIdx(Number(e.key.slice(1)) - 2); }
+    }
   });
   // After htmx loads a fresh new-call form, put the cursor in the caller field.
   document.addEventListener("htmx:afterSwap", (e) => {

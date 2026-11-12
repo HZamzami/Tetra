@@ -41,6 +41,7 @@ func (s *Server) newForm(r *http.Request, officers []gen.User) views.FormVM {
 		Officers: officers,
 		Channels: s.Dir.Channels(),
 		CanEdit:  true,
+		UserID:   session(r).User.ID,
 	}
 }
 
@@ -58,7 +59,7 @@ func (s *Server) editForm(r *http.Request, f calls.Full) (views.FormVM, error) {
 	canDel := sess.IsAdmin() || (f.WriterUserID == sess.User.ID && recent(f.CreatedAt, deleteWindow))
 	return views.FormVM{
 		State: views.StateFromFull(f), Officers: officers, Channels: s.Dir.Channels(),
-		Call: &f, Audit: audit, CanEdit: true, CanDel: canDel,
+		Call: &f, Audit: audit, CanEdit: true, CanDel: canDel, UserID: sess.User.ID,
 	}, nil
 }
 
@@ -105,16 +106,10 @@ func (s *Server) callSave(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "بيانات غير صالحة", http.StatusBadRequest)
 		return
 	}
-	in := calls.Input{
-		Date: st.Date, Time: st.Time, OfficerID: st.OfficerID, Channel: st.Channel, CallerCode: st.CallerCode,
-		Requested: st.Requested, CaseCode: st.CaseCode, Level: st.Level, Location: st.Location, Log: st.Log,
-		Notes: st.Notes, Status: st.Status, MalikRef: st.MalikRef, StartedAt: st.StartedAt,
-	}
+	in := st.ToInput()
+	in.ID = 0
 	if idStr := r.PathValue("id"); idStr != "" {
 		in.ID, _ = strconv.ParseInt(idStr, 10, 64)
-	}
-	for _, x := range st.Stations {
-		in.Stations = append(in.Stations, calls.Station{Name: x.Name, Prepared: x.Prepared, Arrived: x.Arrived, Source: x.Source})
 	}
 
 	id, err := s.Calls.Save(r.Context(), actor(r), in)
@@ -122,11 +117,13 @@ func (s *Server) callSave(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.As(err, &fe):
 		officers, _ := s.DB.RQ.ListActiveUsers(r.Context())
-		vm := views.FormVM{State: views.StateFromInput(in), Errors: fe, Officers: officers, Channels: s.Dir.Channels(), CanEdit: true}
+		vm := views.FormVM{State: views.StateFromInput(in), Errors: fe, Officers: officers, Channels: s.Dir.Channels(), CanEdit: true, UserID: session(r).User.ID}
 		if in.ID != 0 {
 			if f, gerr := s.Calls.Get(r.Context(), in.ID); gerr == nil {
 				if evm, eerr := s.editForm(r, f); eerr == nil {
-					evm.State, evm.Errors = vm.State, fe
+					state := vm.State
+					state.Events = evm.State.Events
+					evm.State, evm.Errors = state, fe
 					vm = evm
 				}
 			}
@@ -145,8 +142,10 @@ func (s *Server) callSave(w http.ResponseWriter, r *http.Request) {
 
 	if in.ID == 0 {
 		officers, _ := s.DB.RQ.ListActiveUsers(r.Context())
+		vm := s.newForm(r, officers)
+		vm.State.Type = in.Type
 		toast(w, "ok", fmt.Sprintf("تم حفظ النداء رقم %d", id))
-		render(w, r, http.StatusOK, views.CallForm(s.newForm(r, officers)))
+		render(w, r, http.StatusOK, views.CallForm(vm))
 		return
 	}
 	f, err := s.Calls.Get(r.Context(), id)
@@ -161,6 +160,23 @@ func (s *Server) callSave(w http.ResponseWriter, r *http.Request) {
 	}
 	toast(w, "ok", fmt.Sprintf("تم حفظ التعديلات على النداء رقم %d", id))
 	render(w, r, http.StatusOK, views.CallForm(vm))
+}
+
+// callGeo stores coordinates entered on the print card.
+func (s *Server) callGeo(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	lat, err1 := strconv.ParseFloat(r.FormValue("lat"), 64)
+	lng, err2 := strconv.ParseFloat(r.FormValue("lng"), 64)
+	if err1 != nil || err2 != nil {
+		http.Error(w, "إحداثيات غير صحيحة", http.StatusUnprocessableEntity)
+		return
+	}
+	if err := s.Calls.SetGeo(r.Context(), id, lat, lng); err != nil {
+		http.Error(w, "إحداثيات غير صحيحة", http.StatusUnprocessableEntity)
+		return
+	}
+	toast(w, "ok", "تم حفظ الإحداثيات")
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) callDelete(w http.ResponseWriter, r *http.Request) {
@@ -198,8 +214,12 @@ func (s *Server) callDuplicate(w http.ResponseWriter, r *http.Request) {
 	officers, _ := s.DB.RQ.ListActiveUsers(r.Context())
 	vm := s.newForm(r, officers)
 	old := views.StateFromFull(f)
-	vm.State.Channel, vm.State.CallerCode, vm.State.Requested = old.Channel, old.CallerCode, old.Requested
-	vm.State.CaseCode, vm.State.Level, vm.State.Location = old.CaseCode, old.Level, old.Location
+	vm.State.Type, vm.State.Channel, vm.State.CallerCode, vm.State.Requested = old.Type, old.Channel, old.CallerCode, old.Requested
+	vm.State.Responses = make([]string, len(old.Requested))
+	for i := range vm.State.Responses {
+		vm.State.Responses[i] = "pending"
+	}
+	vm.State.CaseCode, vm.State.Level, vm.State.Location, vm.State.Site = old.CaseCode, old.Level, old.Location, old.Site
 	for _, st := range old.Stations {
 		vm.State.Stations = append(vm.State.Stations, views.StationState{Name: st.Name, Source: st.Source})
 	}
@@ -221,21 +241,21 @@ func (s *Server) callCard(w http.ResponseWriter, r *http.Request) {
 func (s *Server) callList(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	tab := r.URL.Query().Get("tab")
-	counts, entries, err := s.counts(r)
+	counts, units, err := s.counts(r)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	if tab == "net" {
-		render(w, r, http.StatusOK, views.NetworkBoard(entries, counts))
+	if tab == "units" {
+		render(w, r, http.StatusOK, views.UnitBoard(units, counts))
 		return
 	}
-	status := calls.StatusOpen
+	status := "active"
 	if tab == "closed" {
 		status = calls.StatusClosed
 	}
 	officer, _ := strconv.ParseInt(r.URL.Query().Get("officer"), 10, 64)
-	rows, err := s.Calls.List(ctx, calls.ListFilter{Status: status, OfficerID: officer, Q: r.URL.Query().Get("q"), Limit: 300})
+	rows, err := s.Calls.List(ctx, calls.ListFilter{Status: status, Type: r.URL.Query().Get("type"), OfficerID: officer, Q: r.URL.Query().Get("q"), Limit: 300})
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -243,8 +263,8 @@ func (s *Server) callList(w http.ResponseWriter, r *http.Request) {
 	render(w, r, http.StatusOK, views.CallList(rows, counts, clock.TS(s.Calls.Now().Add(-8*time.Second))))
 }
 
-// counts returns badge numbers and the network board entries (last 24h).
-func (s *Server) counts(r *http.Request) (map[string]int64, []views.NetEntry, error) {
+// counts returns badge numbers and the unit board (latest status per call-sign, 24h).
+func (s *Server) counts(r *http.Request) (map[string]int64, []views.UnitEntry, error) {
 	ctx := r.Context()
 	out := map[string]int64{}
 	byStatus, err := s.DB.RQ.CountCallsByStatus(ctx)
@@ -252,38 +272,30 @@ func (s *Server) counts(r *http.Request) (map[string]int64, []views.NetEntry, er
 		return nil, nil, err
 	}
 	for _, c := range byStatus {
-		if c.Status == "open" {
-			out["open"] = c.N
+		if c.Status == "closed" {
+			out["closed"] += c.N
 		} else {
-			out["closed"] = c.N
+			out["open"] += c.N
 		}
 	}
-	now := s.Calls.Now()
-	evs, err := s.DB.RQ.ListNetworkEvents(ctx, gen.ListNetworkEventsParams{
-		CodeIn: calls.CodeNetIn, CodeOut: calls.CodeNetOut, Since: clock.TS(now.Add(-24 * time.Hour)),
-	})
+	board, err := s.Calls.UnitBoard(ctx, 24*time.Hour)
 	if err != nil {
 		return nil, nil, err
 	}
-	seen := map[string]bool{}
-	var entries []views.NetEntry
-	for _, e := range evs { // newest first: first event per caller wins
-		if e.CallerCode == "" || seen[e.CallerCode] {
-			continue
+	now := s.Calls.Now()
+	var entries []views.UnitEntry
+	for _, u := range board {
+		e := views.UnitEntry{Code: u.Code, Name: u.Name, Dept: u.Dept, Key: u.Key, Status: u.Status}
+		if t, err := clock.Parse(u.Since); err == nil {
+			e.Ago = ago(now.Sub(t))
 		}
-		seen[e.CallerCode] = true
-		in := e.CaseCode == calls.CodeNetIn
-		if in {
-			out["net"]++
+		if u.Key == "available" {
+			out["units"]++
 		}
-		ent := views.NetEntry{Code: e.CallerCode, Name: e.CallerName, Dept: e.CallerDept, In: in}
-		if t, err := clock.Parse(e.CalledAt); err == nil {
-			ent.Ago = ago(now.Sub(t))
-			ent.Clock = e.CalledAt[11:16]
-		}
-		entries = append(entries, ent)
+		entries = append(entries, e)
 	}
-	sort.SliceStable(entries, func(i, j int) bool { return entries[i].In && !entries[j].In })
+	order := map[string]int{"available": 0, "prayer": 1, "rest": 2, "radio_down": 3, "off_net": 4}
+	sort.SliceStable(entries, func(i, j int) bool { return order[entries[i].Key] < order[entries[j].Key] })
 	return out, entries, nil
 }
 
@@ -352,7 +364,7 @@ func (s *Server) exportXLSX(w http.ResponseWriter, r *http.Request) {
 	if _, err := time.Parse("2006-01-02", to); err != nil {
 		to = today
 	}
-	rows, err := s.Calls.List(r.Context(), calls.ListFilter{Status: q.Get("status"), DateFrom: from, DateTo: to, Limit: 1_000_000})
+	rows, err := s.Calls.List(r.Context(), calls.ListFilter{Status: q.Get("status"), Type: q.Get("type"), DateFrom: from, DateTo: to, Limit: 1_000_000, WithLog: true})
 	if err != nil {
 		s.fail(w, err)
 		return

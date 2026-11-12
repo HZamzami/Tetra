@@ -1,6 +1,8 @@
 package views
 
 import (
+	"fmt"
+
 	"tetra/internal/calls"
 	"tetra/internal/db/gen"
 )
@@ -8,15 +10,16 @@ import (
 // Card is the printable A4 report for one call.
 templ Card(f calls.Full, audit []gen.ListAuditRow) {
 	@Base("بطاقة نداء " + Itoa(f.ID)) {
-		<div class="no-print sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-2.5" x-data>
+		<div class="no-print sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-2.5" x-data x-init={ geoInit(f) }>
 			<b class="font-sign">بطاقة النداء</b>
 			<label class="btn btn-sm">
 				@IconUpload()
 				إضافة صورة
 				<input type="file" accept="image/*" class="hidden" @change="$store.card.photo($event)"/>
 			</label>
-			<input class="field num w-36 min-h-9 py-1" placeholder="خط العرض" x-model="$store.card.lat"/>
-			<input class="field num w-36 min-h-9 py-1" placeholder="خط الطول" x-model="$store.card.lng"/>
+			<input class="field num w-36" placeholder="خط العرض" x-model="$store.card.lat"/>
+			<input class="field num w-36" placeholder="خط الطول" x-model="$store.card.lng"/>
+			<button type="button" class="btn btn-sm" hx-post={ CallURL(f.ID, "/geo") } hx-swap="none" hx-vals="js:{lat: Alpine.store('card').lat, lng: Alpine.store('card').lng}">حفظ الإحداثيات في النداء</button>
 			<button type="button" class="btn btn-primary btn-sm ms-auto" @click="window.print()">@IconPrint() طباعة / حفظ PDF</button>
 		</div>
 		<main class="mx-auto my-6 w-[210mm] max-w-full bg-white p-[12mm] text-[#1d2a33] shadow-xl print:my-0 print:p-0 print:shadow-none" x-data>
@@ -34,7 +37,7 @@ templ Card(f calls.Full, audit []gen.ListAuditRow) {
 						<span class="text-white/60">@IconArrowLg()</span>
 					}
 					for _, p := range f.Parties {
-						<span class="sign-plate">{ p }</span>
+						<span class="sign-plate">{ p.Code }</span>
 					}
 				</div>
 				<div class="min-w-0 flex-1">
@@ -45,7 +48,9 @@ templ Card(f calls.Full, audit []gen.ListAuditRow) {
 				<span class={ "seg-opt h-auto py-1.5", RiskTone(f.Level) } aria-pressed="true">{ f.Level }</span>
 			</section>
 			<section class="mt-5 grid grid-cols-4 gap-2.5 text-sm">
-				@cardBox("رمز الحالة", f.CaseCode)
+				@cardBox("نوع النداء", f.TypeName)
+				@cardBox("الرمز", f.CaseCode)
+				@cardBox("الموقع", f.Site)
 				@cardBox("وصف الحالة", f.CaseDesc)
 				@cardBox("المشعر", f.Location)
 				@cardBox("حالة البلاغ", f.Status)
@@ -78,7 +83,11 @@ templ Card(f calls.Full, audit []gen.ListAuditRow) {
 			}
 			<section class="mt-5">
 				<h2 class="mb-2 font-sign font-semibold">سجل النداء</h2>
-				<p class="whitespace-pre-line rounded-[0.5rem] bg-[#f6f7f4] p-3 text-sm leading-relaxed">{ f.CallLog }</p>
+				<div class="rounded-[0.5rem] bg-[#f6f7f4] p-3 text-sm leading-relaxed">
+					for _, e := range f.Events {
+						<p><span class="num me-2 text-[#75828a]">{ eventClock(e.At) }</span>{ e.Text }</p>
+					}
+				</div>
 			</section>
 			if f.Notes != "" {
 				<section class="mt-4">
@@ -115,4 +124,18 @@ templ cardBox(label, value string) {
 			}
 		</p>
 	</div>
+}
+
+func eventClock(at string) string {
+	if len(at) >= 19 {
+		return at[11:19]
+	}
+	return at
+}
+
+func geoInit(f calls.Full) string {
+	if f.Lat == nil || f.Lng == nil {
+		return ""
+	}
+	return fmt.Sprintf("$store.card.lat = '%f'; $store.card.lng = '%f'", *f.Lat, *f.Lng)
 }

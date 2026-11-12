@@ -178,8 +178,9 @@ func (s *Server) adminContactCreate(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		st := s.homeStation(r, q, f.code)
 		_, err = q.CreateContact(r.Context(), gen.CreateContactParams{
-			Code: f.code, Name: f.name, DepartmentID: dep, Phone: f.phone, PhoneIssue: f.issue,
+			Code: f.code, Name: f.name, DepartmentID: dep, StationID: st, OrgType: "internal", Phone: f.phone, PhoneIssue: f.issue,
 			IsActive: 1, Sort: 100000, CreatedAt: now, UpdatedAt: now,
 		})
 		return err
@@ -195,9 +196,18 @@ func (s *Server) adminContactUpdate(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		org, orgName, st := "internal", "", s.homeStation(r, q, f.code)
+		for _, c := range s.Dir.AllContacts() {
+			if c.ID == pathID(r) {
+				org, orgName = c.OrgType, c.Organization
+				if c.StationID != nil {
+					st = c.StationID
+				}
+			}
+		}
 		return q.UpdateContact(r.Context(), gen.UpdateContactParams{
-			Code: f.code, Name: f.name, DepartmentID: dep, Phone: f.phone, PhoneIssue: f.issue,
-			IsActive: checked(r, "active"), UpdatedAt: clock.NowTS(), ID: pathID(r),
+			Code: f.code, Name: f.name, DepartmentID: dep, StationID: st, OrgType: org, Organization: orgName,
+			Phone: f.phone, PhoneIssue: f.issue, IsActive: checked(r, "active"), UpdatedAt: clock.NowTS(), ID: pathID(r),
 		})
 	})
 	s.reloadDir(r)
@@ -206,6 +216,20 @@ func (s *Server) adminContactUpdate(w http.ResponseWriter, r *http.Request) {
 		ret = ref[strings.Index(ref, "/admin/contacts?"):]
 	}
 	s.back(w, r, ret, "تم حفظ "+f.code, err)
+}
+
+// homeStation derives a call-sign's station from its prefix (سلامة 3 → محطة سلامة).
+func (s *Server) homeStation(r *http.Request, q *gen.Queries, code string) *int64 {
+	cs := []directory.SeedContact{{Code: code}}
+	directory.Classify(cs)
+	if cs[0].Station == "" {
+		return nil
+	}
+	id, err := q.UpsertStation(r.Context(), cs[0].Station)
+	if err != nil {
+		return nil
+	}
+	return &id
 }
 
 // Contacts referenced by calls are deactivated instead of deleted (history stays intact).
@@ -222,13 +246,14 @@ func (s *Server) adminContactDelete(w http.ResponseWriter, r *http.Request) {
 
 // ── Case codes ──
 func (s *Server) adminCodes(w http.ResponseWriter, r *http.Request) {
-	render(w, r, http.StatusOK, views.AdminCodes(s.page(r, "codes"), s.Dir.AllCodes()))
+	render(w, r, http.StatusOK, views.AdminCodes(s.page(r, "codes"), s.Dir.AllCodes(), s.Dir.CallTypes()))
 }
 
 func readCode(r *http.Request) directory.CaseCodeInput {
 	return directory.CaseCodeInput{
-		Type: r.FormValue("type"), Code: r.FormValue("code"), Description: r.FormValue("description"),
-		RiskText: r.FormValue("risk_options"), DefaultLog: strings.TrimSpace(r.FormValue("default_log")),
+		CallType: r.FormValue("call_type"), Category: r.FormValue("category"), Key: r.FormValue("key"),
+		Code: r.FormValue("code"), Description: r.FormValue("description"),
+		RiskText: r.FormValue("risk_options"), DefaultText: strings.TrimSpace(r.FormValue("default_log")),
 		Stations: map[string]string{"منى": r.FormValue("st_mina"), "مزدلفة": r.FormValue("st_muzdalifa"), "عرفات": r.FormValue("st_arafat")},
 		Active:   r.FormValue("active") != "", Sort: 100000,
 	}
@@ -241,7 +266,11 @@ func (s *Server) saveCode(w http.ResponseWriter, r *http.Request, id int64) {
 		if err != nil {
 			return err
 		}
-		_, err = directory.SaveCaseCode(r.Context(), q, id, in, locs)
+		types, err := directory.CallTypeIDs(r.Context(), q)
+		if err != nil {
+			return err
+		}
+		_, err = directory.SaveCaseCode(r.Context(), q, id, in, types, locs)
 		return err
 	})
 	s.reloadDir(r)
@@ -253,9 +282,9 @@ func (s *Server) adminCodeUpdate(w http.ResponseWriter, r *http.Request) { s.sav
 
 func (s *Server) adminCodeDelete(w http.ResponseWriter, r *http.Request) {
 	msg := "تم حذف الرمز"
-	err := s.DB.Q.DeleteCaseCode(r.Context(), pathID(r))
+	err := s.DB.Q.DeleteCode(r.Context(), pathID(r))
 	if err != nil && strings.Contains(err.Error(), "FOREIGN KEY") {
-		err = s.DB.Q.DeactivateCaseCode(r.Context(), pathID(r))
+		err = s.DB.Q.DeactivateCode(r.Context(), pathID(r))
 		msg = "الرمز مستخدم في نداءات سابقة، فتم إيقافه بدلاً من حذفه"
 	}
 	s.reloadDir(r)

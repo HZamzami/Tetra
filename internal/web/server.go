@@ -113,6 +113,7 @@ func (s *Server) Routes() http.Handler {
 			r.Delete("/calls/{id}", s.callDelete)
 			r.Post("/calls/{id}/duplicate", s.callDuplicate)
 			r.Get("/calls/{id}/card", s.callCard)
+			r.Post("/calls/{id}/geo", s.callGeo)
 			r.Get("/events", s.events)
 			r.Get("/export.xlsx", s.exportXLSX)
 
