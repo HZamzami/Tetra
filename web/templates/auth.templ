@@ -5,7 +5,7 @@ import "github.com/HZamzami/tetra/internal/auth"
 templ Login(username, errMsg string) {
 	@Base("تسجيل الدخول") {
 		<main class="grid min-h-dvh lg:grid-cols-[1fr_minmax(24rem,0.75fr)]">
-			<section class="relative hidden items-center justify-center overflow-hidden bg-strip p-12 lg:flex">
+			<section class="relative hidden items-center justify-center overflow-hidden border-s border-line bg-surface p-12 lg:flex">
 				<div class="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-gold"></div>
 				<div class="sign-panel w-full max-w-[28rem] px-8 pb-7 pt-8">
 					<div class="flex items-center justify-between gap-6 border-b-2 border-white/85 pb-6">
@@ -25,7 +25,7 @@ templ Login(username, errMsg string) {
 			</section>
 			<section class="flex items-center justify-center p-6">
 				<div class="w-full max-w-[24rem]">
-					<img src={ Asset("img/kidana.svg") } alt="كدانة" class="mb-8 h-10 w-auto lg:hidden dark:brightness-0 dark:invert"/>
+					<img src={ Asset("img/kidana.svg") } alt="كدانة" class="mb-8 h-10 w-auto lg:hidden"/>
 					<h1 class="font-sign text-[1.6rem] font-bold">تسجيل الدخول</h1>
 					<p class="mt-1 text-ink-3">ادخل باسم المستخدم الخاص بك</p>
 					<form method="post" action="/login" class="mt-8 flex flex-col gap-5">

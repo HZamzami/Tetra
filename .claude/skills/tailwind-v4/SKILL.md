@@ -1,6 +1,6 @@
 ---
 name: tailwind-v4
-description: Tailwind CSS v4.3.5 via standalone CLI (no Node) for Tetra — input.css structure, @source for templ/go, @theme tokens (Tetra design system), data-theme dark variant, @utility components, RTL logical utilities, v4 pitfalls. Load before editing CSS or adding classes in templates.
+description: Tailwind CSS v4.3.5 via standalone CLI (no Node) for Tetra — input.css structure, @source for templ/go, @theme tokens (Kidana design kit palette, light only), @utility components, RTL logical utilities, v4 pitfalls. Load before editing CSS or adding classes in templates.
 ---
 # Tailwind v4.3.5 (standalone CLI)
 Source: tailwindcss.com docs (install/CLI, theme, directives, source detection, dark mode, upgrade guide), fetched 2026-11-12.
@@ -14,12 +14,11 @@ Binary `tailwindcss-linux-x64` (glibc) / `-musl` (alpine) from `releases/downloa
 @import "tailwindcss" source(none);
 @source "../templates/**/*.templ";
 @source "../../internal/**/*.go";
-@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
-@font-face { font-family:"Readex Pro"; src:url("/static/fonts/ReadexPro.woff2") format("woff2"); font-weight:300 700; font-display:swap; }
-@theme { --color-*: initial; --color-tent:#EEF0EC; ... --font-sans:"IBM Plex Sans Arabic",system-ui,sans-serif; --font-sign:"Readex Pro",var(--font-sans); --radius-plate:.5rem; --radius-field:.375rem; }
+@font-face { font-family:"Avenir Next Arabic"; src:url("/static/fonts/avenir-next-arabic-400.woff2") format("woff2"); font-weight:400; font-display:swap; }
+@theme { --color-*: initial; ... --font-sans:"Avenir Next Arabic","Segoe UI",Tahoma,Arial,sans-serif; --radius-field:.5rem; --radius-panel:.625rem; }
 @utility btn { ... }      /* variant-capable component classes */
 ```
-- Tokens that reference other vars: `@theme inline { ... }`. Theme switching: define semantic CSS vars on `:root` and `[data-theme=dark]` in `@layer base`, then map in `@theme inline { --color-surface: var(--surface); }` so `bg-surface` flips automatically.
+- Tokens that reference other vars: `@theme inline { ... }`. Semantic CSS vars live on `:root` in `@layer base` and are mapped in `@theme inline { --color-surface: var(--surface); }`. Their values are the Kidana design kit palette (~/Downloads/kidana-design-kit, shared with kidana-qa and mashaer-analytics): ink #4C4F53, gold #B59666, green #627D4C, sky #93BBCA, fail #A65A4E; only lighter tints, never darker. Light only, no dark mode.
 - Functions: `--spacing(4)`, `--alpha(var(--color-x) / 50%)`. `theme()` deprecated.
 
 ## RTL

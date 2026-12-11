@@ -1,5 +1,5 @@
 // Tetra client: Alpine stores + components. Data always goes through htmx;
-// Alpine only keeps local UI state (form edits, park slots, theme, clock).
+// Alpine only keeps local UI state (form edits, park slots, clock).
 (() => {
   "use strict";
 
@@ -46,19 +46,6 @@
       },
     });
 
-    A.store("theme", {
-      dark: false,
-      init() {
-        const t = document.documentElement.dataset.theme;
-        this.dark = t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-      },
-      toggle() {
-        this.dark = !this.dark;
-        const t = this.dark ? "dark" : "light";
-        document.documentElement.dataset.theme = t;
-        try { localStorage.setItem("tetra.theme", t); } catch {}
-      },
-    });
 
     A.store("toasts", {
       items: [], seq: 0,

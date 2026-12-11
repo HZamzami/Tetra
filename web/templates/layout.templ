@@ -11,10 +11,8 @@ templ Base(title string) {
 			<title>{ title } · نداءات كدانة</title>
 			<meta name="htmx-config" content={ `{"historyCacheSize":0,"historyRestoreAsHxRequest":false,"reportValidityOfForms":true,"selfRequestsOnly":true,"defaultSwapStyle":"outerHTML","responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true},{"code":"...","swap":true}]}` }/>
 			<link rel="icon" href={ Asset("img/kidana.svg") } type="image/svg+xml"/>
-			<link rel="preload" href="/static/fonts/plex-arabic-400.woff2" as="font" type="font/woff2" crossorigin/>
-			<link rel="preload" href="/static/fonts/readex-arabic.woff2" as="font" type="font/woff2" crossorigin/>
+			<link rel="preload" href="/static/fonts/avenir-next-arabic-400.woff2" as="font" type="font/woff2" crossorigin/>
 			<link rel="stylesheet" href={ Asset("css/app.css") }/>
-			<script>try{var t=localStorage.getItem("tetra.theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 			<script src={ Asset("vendor/htmx.min.js") }></script>
 			<script src={ Asset("vendor/sse.min.js") }></script>
 			<script src={ Asset("js/app.js") } defer></script>
@@ -42,8 +40,8 @@ templ AppShell(title string, s auth.Session, active string) {
 templ Header(s auth.Session, active string) {
 	<header class="strip no-print relative z-30 flex h-12 shrink-0 items-center gap-3 px-3" x-data>
 		<a href="/" class="flex shrink-0 items-center gap-3" aria-label="الرئيسية">
-			<img src={ Asset("img/kidana.svg") } alt="كدانة" class="h-6 w-auto brightness-0 invert"/>
-			<span class="hidden h-5 w-px bg-white/15 2xl:block"></span>
+			<img src={ Asset("img/kidana.svg") } alt="كدانة" class="h-6 w-auto"/>
+			<span class="hidden h-5 w-px bg-line 2xl:block"></span>
 			<span class="hidden font-sign font-semibold 2xl:inline">نداءات العمليات</span>
 		</a>
 		<nav class="flex items-center gap-1">
@@ -57,18 +55,14 @@ templ Header(s auth.Session, active string) {
 				<span class="num font-sign text-[1.3rem] font-semibold leading-none" x-text="$store.clock.time">--:--:--</span>
 				<span class="flex flex-col gap-px leading-none">
 					<span class="num text-[0.7rem] text-strip-mute" x-text="$store.clock.date"></span>
-					<span class="text-[0.7rem] font-bold text-gold-bright" x-show="$store.clock.shift" x-text="'الوردية ' + $store.clock.shift"></span>
+					<span class="text-[0.7rem] font-bold text-gold" x-show="$store.clock.shift" x-text="'الوردية ' + $store.clock.shift"></span>
 				</span>
 			</div>
 			@actingFor(s)
 			@ParkSlots()
-			<button type="button" class="strip-ctl w-[2.125rem] justify-center px-0" @click="$store.theme.toggle()" :aria-label="$store.theme.dark ? 'الوضع الفاتح' : 'الوضع الداكن'" :title="$store.theme.dark ? 'الوضع الفاتح' : 'الوضع الداكن'">
-				<span x-show="!$store.theme.dark">@IconMoon()</span>
-				<span x-show="$store.theme.dark" x-cloak>@IconSun()</span>
-			</button>
 			<details class="relative">
 				<summary class="strip-ctl list-none">
-					<span class="grid size-6 place-items-center rounded-full bg-gold-bright font-sign text-xs text-strip">{ initial(s.User.DisplayName) }</span>
+					<span class="grid size-6 place-items-center rounded-full bg-gold font-sign text-xs text-white">{ initial(s.User.DisplayName) }</span>
 					<span class="hidden max-w-36 truncate xl:inline">{ s.User.DisplayName }</span>
 				</summary>
 				<div class="pop absolute end-0 top-10 w-56 p-1 text-ink">
@@ -92,17 +86,17 @@ templ Header(s auth.Session, active string) {
 templ actingFor(s auth.Session) {
 	{{ others := s.ActingFor.ID != s.User.ID }}
 	<label
-		class={ "strip-ctl gap-2 pe-1.5", templ.KV("!border-gold-bright", others) }
+		class={ "strip-ctl gap-2 pe-1.5", templ.KV("!border-gold", others) }
 		title="الضابط الذي يُسجَّل النداء باسمه. اسمك يُسجَّل دائماً ككاتب."
 	>
 		<span class="hidden text-[0.8rem] font-medium text-strip-mute xl:inline">أعمل باسم</span>
 		<select
 			name="officer_id"
-			class="h-7 max-w-44 rounded-md bg-strip px-1.5 font-sign text-[0.88rem] font-semibold text-strip-ink [color-scheme:dark] focus:outline-none"
+			class="h-7 max-w-44 rounded-md bg-strip px-1.5 font-sign text-[0.88rem] font-semibold text-strip-ink focus:outline-none"
 			hx-post="/acting-for"
 			hx-trigger="change"
 			hx-swap="none"
-			@change="$dispatch('acting-changed', { id: Number($el.value) }); $el.closest('label').classList.toggle('!border-gold-bright', Number($el.value) !== $el.dataset.self * 1)"
+			@change="$dispatch('acting-changed', { id: Number($el.value) }); $el.closest('label').classList.toggle('!border-gold', Number($el.value) !== $el.dataset.self * 1)"
 			data-self={ Itoa(s.User.ID) }
 		>
 			for _, o := range Officers(ctx) {
@@ -120,7 +114,7 @@ templ actingFor(s auth.Session) {
 templ navLink(href, label string, on bool) {
 	<a
 		href={ templ.SafeURL(href) }
-		class={ "flex h-8 items-center rounded-md px-3 text-[0.88rem] font-semibold transition-colors", templ.KV("bg-white/12 text-white shadow-[inset_0_-2px_0_var(--gold-bright)]", on), templ.KV("text-strip-mute hover:bg-white/6 hover:text-white", !on) }
+		class={ "flex h-12 items-center px-3 text-[0.88rem] font-semibold transition-colors", templ.KV("text-ink shadow-[inset_0_-2px_0_var(--gold)]", on), templ.KV("text-ink-2 hover:text-ink", !on) }
 		if on {
 			aria-current="page"
 		}

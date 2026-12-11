@@ -4,88 +4,54 @@
 @source "../../internal/**/*.go";
 @source "../static/js/*.js";
 
-/* Dark theme follows the OS unless the user picked one (<html data-theme="…">). */
-@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+/* Light only (Kidana design kit). */
 
-/* ── Fonts (self-hosted) ─────────────────────────────────────────────── */
-@font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 400; font-display: swap; src: url("/static/fonts/plex-arabic-400.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F, U+060C, U+061B, U+061F; }
-@font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 500; font-display: swap; src: url("/static/fonts/plex-arabic-500.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
-@font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 600; font-display: swap; src: url("/static/fonts/plex-arabic-600.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
-@font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 700; font-display: swap; src: url("/static/fonts/plex-arabic-700.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
-@font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 400; font-display: swap; src: url("/static/fonts/plex-latin-400.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+20AC; }
-@font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 500; font-display: swap; src: url("/static/fonts/plex-latin-500.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F; }
-@font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 600; font-display: swap; src: url("/static/fonts/plex-latin-600.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F; }
-@font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 700; font-display: swap; src: url("/static/fonts/plex-latin-700.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F; }
-@font-face { font-family: "Readex Pro"; font-weight: 160 700; font-display: swap; src: url("/static/fonts/readex-arabic.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
-@font-face { font-family: "Readex Pro"; font-weight: 160 700; font-display: swap; src: url("/static/fonts/readex-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F; }
+/* ── Fonts: Avenir Next Arabic, from the Kidana design kit ─────────────── */
+@font-face { font-family: "Avenir Next Arabic"; font-weight: 400; font-display: swap; src: url("/static/fonts/avenir-next-arabic-400.woff2") format("woff2"); }
+@font-face { font-family: "Avenir Next Arabic"; font-weight: 500 600; font-display: swap; src: url("/static/fonts/avenir-next-arabic-500.woff2") format("woff2"); }
+@font-face { font-family: "Avenir Next Arabic"; font-weight: 700 900; font-display: swap; src: url("/static/fonts/avenir-next-arabic-700.woff2") format("woff2"); }
 
 /* ══ Semantic tokens ═══════════════════════════════════════════════════
-   Light is the work-area default; the command strip and the road sign are
-   identical in both themes (signs are signs). */
+   Kidana design kit palette (ink #4C4F53, gold #B59666, green #627D4C,
+   sky #93BBCA, fail #A65A4E). Brand rule: only lighter tints, never darker. */
 @layer base {
   :root {
     color-scheme: light;
-    --bg: #eef0ec;            /* tent canvas */
+    --bg: #F6F6F6;            /* ink-5 */
     --surface: #ffffff;
-    --surface-2: #f5f6f3;
-    --surface-3: #e8ebe6;
-    --line: #dde1da;
-    --line-strong: #b4bbb1;
-    --ink: #1a2731;
-    --ink-2: #455560;
-    --ink-3: #6f7d85;
-    --gold: #b69767;
-    --gold-bright: #dcbd83;   /* gold on dark */
-    --primary: #14212a;
-    --on-primary: #f3dfb4;
-    --primary-hover: #22323d;
-    --ok: #237a48;  --ok-soft: #e1f1e6;
-    --warn: #a86d00; --warn-soft: #fbefd6;
-    --alarm: #b3261e; --alarm-soft: #f9e2df;
-    --mina: #23688c; --muzdalifa: #64539a; --arafat: #a24f22;
-    --focus: #2b7fb0;
-    --sign: #0e5a43; --sign-deep: #0a4634;
-    --strip: #14212a; --strip-2: #1d2d38; --strip-ink: #e9eef0; --strip-mute: #93a3ab;
-    --shadow-pop: 0 12px 32px -8px rgb(20 33 42 / 0.28), 0 2px 6px rgb(20 33 42 / 0.12);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      color-scheme: dark;
-      --bg: #10181e; --surface: #18232b; --surface-2: #1d2a33; --surface-3: #24333d;
-      --line: #2a3a44; --line-strong: #41535e;
-      --ink: #e8eef0; --ink-2: #aab7bd; --ink-3: #7f8e95;
-      --gold: #cdae78; --gold-bright: #e2c48e;
-      --primary: #e2c48e; --on-primary: #14212a; --primary-hover: #ecd3a6;
-      --ok: #5cbc85; --ok-soft: #173126; --warn: #e6b04a; --warn-soft: #36290f; --alarm: #ef786e; --alarm-soft: #3d1d1b;
-      --mina: #5aa7cf; --muzdalifa: #a594d4; --arafat: #db8a59; --focus: #5aa7cf;
-      --strip: #0b1217; --strip-2: #15212a;
-      --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.6);
-    }
-  }
-  :root[data-theme="dark"] {
-    color-scheme: dark;
-    --bg: #10181e; --surface: #18232b; --surface-2: #1d2a33; --surface-3: #24333d;
-    --line: #2a3a44; --line-strong: #41535e;
-    --ink: #e8eef0; --ink-2: #aab7bd; --ink-3: #7f8e95;
-    --gold: #cdae78; --gold-bright: #e2c48e;
-    --primary: #e2c48e; --on-primary: #14212a; --primary-hover: #ecd3a6;
-    --ok: #5cbc85; --ok-soft: #173126; --warn: #e6b04a; --warn-soft: #36290f; --alarm: #ef786e; --alarm-soft: #3d1d1b;
-    --mina: #5aa7cf; --muzdalifa: #a594d4; --arafat: #db8a59; --focus: #5aa7cf;
-    --strip: #0b1217; --strip-2: #15212a;
-    --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.6);
+    --surface-2: #F6F6F6;     /* ink-5 */
+    --surface-3: #EDEDEE;     /* ink-10 */
+    --line: #EDEDEE;          /* ink-10 */
+    --line-strong: #C9CACB;   /* ink-30 */
+    --ink: #4C4F53;
+    --ink-2: #707276;         /* ink-80 */
+    --ink-3: #94959A;         /* ink-60 */
+    --gold: #B59666;
+    --gold-bright: #C4AB85;   /* gold-80 */
+    --primary: #4C4F53;
+    --on-primary: #ffffff;
+    --primary-hover: #707276;
+    --ok: #627D4C;  --ok-soft: #EFF2ED;
+    --warn: #B59666; --warn-soft: #F0EAE0;
+    --alarm: #A65A4E; --alarm-soft: #F9F0EE;
+    --mina: #627D4C; --muzdalifa: #707276; --arafat: #B59666;
+    --focus: #93BBCA;         /* sky */
+    --sign: #627D4C; --sign-deep: #627D4C;
+    --strip: #ffffff; --strip-2: #F6F6F6; --strip-ink: #4C4F53; --strip-mute: #94959A;
+    --shadow-pop: 0 10px 15px -3px rgb(76 79 83 / 0.12), 0 4px 6px -4px rgb(76 79 83 / 0.1);
   }
 
   /* Compact fluid scale: ≈13.2px @1366, 14.4px @1920, 15px @≥2200. Everything is rem. */
   html {
     font-size: clamp(14px, 0.26vw + 10.5px, 16px);
     background: var(--bg); color: var(--ink);
-    font-family: var(--font-sans); -webkit-font-smoothing: antialiased;
+    font-family: var(--font-sans); font-synthesis: none; -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
   body { background: var(--bg); min-height: 100dvh; }
   *, ::before, ::after { border-color: var(--line); }
   button:not(:disabled), [role="button"]:not(:disabled), label[for], summary, select { cursor: pointer; }
-  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 0.4rem; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 0.4rem; }
   [x-cloak] { display: none !important; }
   input, select, textarea { font: inherit; color: inherit; }
   ::placeholder { color: var(--ink-3); opacity: 1; }
@@ -133,11 +99,11 @@
   --breakpoint-xl: 1280px;
   --breakpoint-2xl: 1600px;
   --breakpoint-3xl: 2200px;
-  --font-sans: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
-  --font-sign: "Readex Pro", "IBM Plex Sans Arabic", system-ui, sans-serif;
-  --radius-field: 0.45rem;
-  --radius-plate: 0.45rem;
-  --radius-panel: 0.7rem;
+  --font-sans: "Avenir Next Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
+  --font-sign: "Avenir Next Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
+  --radius-field: 0.5rem;
+  --radius-plate: 0.5rem;
+  --radius-panel: 0.625rem;
   --text-2xs: 0.75rem;
   --animate-arrive: arrive 1.8s ease-out 1;
   --animate-slide-in: slide-in 200ms ease-out both;
@@ -151,22 +117,22 @@
 /* ══ Command strip (header) ══════════════════════════════════════════ */
 @utility strip {
   background: var(--strip); color: var(--strip-ink);
-  box-shadow: inset 0 -2px 0 var(--gold);
+  box-shadow: inset 0 -1px 0 var(--line);
 }
 @utility strip-ctl {
   display: inline-flex; align-items: center; gap: 0.4rem;
   height: 2.125rem; padding: 0 0.7rem; border-radius: var(--radius-field);
-  background: var(--strip-2); color: var(--strip-ink); border: 1px solid rgb(255 255 255 / 0.08);
+  background: var(--surface); color: var(--strip-ink); border: 1px solid var(--line-strong);
   font-weight: 600; font-size: 0.9rem; white-space: nowrap;
-  transition: border-color 120ms;
-  &:hover { border-color: rgb(255 255 255 / 0.28); }
+  transition: background-color 120ms;
+  &:hover { background: var(--surface-2); }
 }
 @utility cassette {
   display: inline-flex; align-items: center; gap: 0.35rem;
   height: 2.125rem; min-width: 6.5rem; max-width: 11rem; padding: 0 0.6rem;
-  border-radius: var(--radius-field); border: 1.5px dashed rgb(255 255 255 / 0.2);
+  border-radius: var(--radius-field); border: 1.5px dashed var(--line-strong);
   color: var(--strip-mute); font-weight: 600; font-size: 0.82rem; white-space: nowrap;
-  &[data-full="true"] { border: 1.5px solid var(--gold-bright); color: var(--strip); background: var(--gold-bright); }
+  &[data-full="true"] { border: 1.5px solid var(--gold); color: var(--ink); background: #F0EAE0; }
 }
 
 /* ══ Road sign (login + print header) ════════════════════════════════ */
@@ -184,7 +150,7 @@
 
 /* ══ Plates: call-signs are always plates ════════════════════════════ */
 @utility plate {
-  --plate: #34444f;
+  --plate: #4C4F53;
   display: inline-flex; align-items: center; gap: 0.3em;
   padding: 0.16em 0.5em 0.2em;
   border-radius: var(--radius-plate);
@@ -200,29 +166,29 @@
   box-shadow: inset 0 0 0 1.5px var(--line-strong);
   background: repeating-linear-gradient(-45deg, transparent 0 5px, var(--surface-2) 5px 10px);
 }
-@utility plate-0 { --plate: #17604a; }
-@utility plate-1 { --plate: #1b4f7e; }
-@utility plate-2 { --plate: #6e4426; }
-@utility plate-3 { --plate: #34444f; }
-@utility plate-4 { --plate: #74283a; }
-@utility plate-5 { --plate: #155f63; }
-@utility plate-6 { --plate: #4d5a1f; }
-@utility plate-7 { --plate: #2e3a78; }
-@utility plate-gold { --plate: #8a6c3e; }
+@utility plate-0 { --plate: #4C4F53; }
+@utility plate-1 { --plate: #4C4F53; }
+@utility plate-2 { --plate: #4C4F53; }
+@utility plate-3 { --plate: #4C4F53; }
+@utility plate-4 { --plate: #4C4F53; }
+@utility plate-5 { --plate: #4C4F53; }
+@utility plate-6 { --plate: #4C4F53; }
+@utility plate-7 { --plate: #4C4F53; }
+@utility plate-gold { --plate: #B59666; }
 
 /* ══ Controls: one compact scale (2.25rem; lg 2.75rem; sm/chip 1.875rem) */
 @utility field {
   width: 100%; height: 2.5rem; padding: 0 0.75rem;
   background: var(--surface); color: var(--ink);
-  border: 1.5px solid var(--line-strong); border-radius: var(--radius-field);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-field);
   font-size: 0.95rem;
   transition: border-color 120ms, box-shadow 120ms;
   &:hover { border-color: var(--ink-3); }
-  &:focus, &:focus-within { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in oklab, var(--focus) 22%, transparent); }
+  &:focus, &:focus-within { outline: none; border-color: var(--gold); box-shadow: 0 0 0 2px #F0EAE0; }
   &[aria-invalid="true"] { border-color: var(--alarm); box-shadow: 0 0 0 3px color-mix(in oklab, var(--alarm) 16%, transparent); }
 }
 @utility field-area { height: auto; padding: 0.5rem 0.65rem; line-height: 1.65; resize: vertical; }
-@utility label { display: block; margin-bottom: 0.25rem; font-size: 0.82rem; font-weight: 600; color: var(--ink-2); }
+@utility label { display: block; margin-bottom: 0.25rem; font-size: 0.82rem; font-weight: 500; color: var(--ink-2); }
 @utility hint { font-size: var(--text-2xs); color: var(--ink-3); }
 @utility err { margin-top: 0.25rem; font-size: 0.82rem; font-weight: 600; color: var(--alarm); }
 
@@ -230,30 +196,29 @@
 @utility btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
   height: var(--btn-h, 2.5rem); padding: 0 var(--btn-px, 1rem);
-  border-radius: var(--radius-field); border: 1.5px solid var(--btn-bd, var(--line-strong));
+  border-radius: var(--radius-field); border: 1px solid var(--btn-bd, var(--line-strong));
   background: var(--btn-bg, var(--surface)); color: var(--btn-fg, var(--ink));
   box-shadow: var(--btn-shadow, none); font-family: var(--btn-font, inherit);
-  font-weight: 600; font-size: var(--btn-fs, 0.9rem); white-space: nowrap; user-select: none;
+  font-weight: 500; font-size: var(--btn-fs, 0.9rem); white-space: nowrap; user-select: none;
   transition: background-color 120ms, border-color 120ms, color 120ms;
-  &:hover { background: var(--btn-bg-h, var(--surface-2)); border-color: var(--btn-bd-h, var(--ink-2)); }
+  &:hover { background: var(--btn-bg-h, var(--surface-2)); border-color: var(--btn-bd-h, var(--btn-bd, var(--line-strong))); }
   &:disabled { opacity: 0.45; cursor: not-allowed; }
 }
 @utility btn-primary {
   --btn-bg: var(--primary); --btn-bd: var(--primary); --btn-fg: var(--on-primary);
   --btn-bg-h: var(--primary-hover); --btn-bd-h: var(--primary-hover);
-  --btn-shadow: inset 0 -0.2rem 0 var(--gold); --btn-font: var(--font-sign);
 }
-@utility btn-danger { --btn-fg: var(--alarm); --btn-bd: color-mix(in oklab, var(--alarm) 50%, var(--line)); --btn-bg-h: var(--alarm-soft); --btn-bd-h: var(--alarm); }
-@utility btn-gold { --btn-bd: var(--gold); --btn-bd-h: var(--gold); --btn-font: var(--font-sign); }
-@utility btn-ghost { --btn-bg: transparent; --btn-bd: transparent; --btn-bd-h: var(--line); }
+@utility btn-danger { --btn-fg: var(--alarm); --btn-bd: #F2E1DD; --btn-bg-h: var(--alarm-soft); }
+@utility btn-gold { --btn-bg: var(--gold); --btn-bd: var(--gold); --btn-fg: #fff; --btn-bg-h: var(--gold-bright); --btn-bd-h: var(--gold-bright); }
+@utility btn-ghost { --btn-bg: transparent; --btn-bd: transparent; --btn-fg: var(--ink-2); }
 @utility btn-sm { --btn-h: 2.125rem; --btn-px: 0.6rem; --btn-fs: 0.82rem; }
 @utility btn-lg { --btn-h: 3rem; --btn-px: 1.5rem; --btn-fs: 1.02rem; }
 
 @utility chip {
   display: inline-flex; align-items: center; gap: 0.3rem;
   height: 2.125rem; padding: 0 0.85rem;
-  border-radius: 999px; border: 1.5px solid var(--line-strong);
-  background: var(--surface); color: var(--ink-2); font-size: 0.82rem; font-weight: 600; white-space: nowrap;
+  border-radius: 999px; border: 1px solid var(--line-strong);
+  background: var(--surface); color: var(--ink-2); font-size: 0.82rem; font-weight: 500; white-space: nowrap;
   transition: border-color 120ms, color 120ms;
   &:hover { border-color: var(--ink-2); color: var(--ink); }
 }
@@ -276,7 +241,7 @@
   transition: background-color 120ms, color 120ms;
   &:hover { color: var(--ink); background: var(--surface); }
   & .dot { width: 0.5rem; height: 0.5rem; border-radius: 99px; background: var(--tone, var(--ink-3)); }
-  &[aria-pressed="true"] { background: var(--tone, var(--ink-2)); color: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.18); }
+  &[aria-pressed="true"] { background: var(--tone, var(--ink)); color: #fff; }
   &[aria-pressed="true"] .dot { background: #fff; }
 }
 
@@ -343,7 +308,7 @@
   display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr;
   height: 3rem; padding: 0.25rem; gap: 0.25rem; border-radius: 0.65rem; background: var(--surface-3);
   & > button { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; padding: 0 0.9rem; border-radius: 0.45rem; font-weight: 700; font-size: 0.9rem; color: var(--ink-2); white-space: nowrap; }
-  & > button[aria-pressed="true"] { background: var(--tone, var(--ink-2)); color: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.15); }
+  & > button[aria-pressed="true"] { background: var(--tone, var(--ink)); color: #fff; }
 }
 
 @utility pane-title { display: flex; align-items: center; gap: 0.5rem; font-family: var(--font-sign); font-weight: 600; font-size: 0.95rem; color: var(--ink); }

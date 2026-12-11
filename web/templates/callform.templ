@@ -53,8 +53,8 @@ templ incidentLine(vm FormVM) {
 			if vm.IsNew() {
 				<span class="flex h-[2.125rem] shrink-0 items-center gap-1.5 rounded-[var(--radius-field)] bg-surface-3 px-2.5 font-sign text-[0.9rem] font-semibold"><span class="size-2 rounded-full bg-gold"></span>نداء جديد</span>
 			} else {
-				<span class="flex h-[2.125rem] shrink-0 items-center gap-1.5 rounded-[var(--radius-field)] bg-strip px-2.5 font-sign text-[0.9rem] font-semibold text-strip-ink">
-					<span class={ "size-2 rounded-full", templ.KV("bg-ok", vm.Call.Status != StatusClosed), templ.KV("bg-strip-mute", vm.Call.Status == StatusClosed) }></span>
+				<span class="flex h-[2.125rem] shrink-0 items-center gap-1.5 rounded-[var(--radius-field)] bg-ink px-2.5 font-sign text-[0.9rem] font-semibold text-white">
+					<span class={ "size-2 rounded-full", templ.KV("bg-ok", vm.Call.Status != StatusClosed), templ.KV("bg-ink-3", vm.Call.Status == StatusClosed) }></span>
 					<span class="num">#{ Itoa(vm.State.ID) }</span>
 				</span>
 			}

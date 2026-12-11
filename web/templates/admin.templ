@@ -42,7 +42,7 @@ templ AdminShell(p AdminPage, title string) {
 templ adminLink(href, label string, on bool) {
 	<a
 		href={ templ.SafeURL(href) }
-		class={ "flex h-9 items-center rounded-[var(--radius-field)] px-3 text-[0.9rem] font-semibold transition-colors", templ.KV("bg-strip text-strip-ink shadow-[inset_-4px_0_0_var(--gold)]", on), templ.KV("text-ink-2 hover:bg-surface", !on) }
+		class={ "flex h-9 items-center rounded-[var(--radius-field)] px-3 text-[0.9rem] font-semibold transition-colors", templ.KV("bg-surface text-ink shadow-[inset_-3px_0_0_var(--gold)]", on), templ.KV("text-ink-2 hover:bg-surface hover:text-ink", !on) }
 	>{ label }</a>
 }
 
