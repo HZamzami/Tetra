@@ -1,0 +1,8 @@
+.git
+tmp
+bin
+devdata
+backups
+legacy
+.env
+web/static/css/app.css

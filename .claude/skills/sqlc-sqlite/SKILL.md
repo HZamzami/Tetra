@@ -14,7 +14,7 @@ sql:
     queries: internal/db/queries
     gen: { go: { package: gen, out: internal/db/gen, sql_package: database/sql, emit_json_tags: true, emit_empty_slices: true, emit_pointers_for_null_types: true, json_tags_case_style: snake } }
 ```
-Generated code is committed (sqlc runs via `make gen` in the tools container).
+Generated code is committed (sqlc runs via `just gen` in the dev container).
 
 ## Queries
 - `-- name: X :one|:many|:exec|:execrows|:execresult|:execlastid`, `?` placeholders, `RETURNING *` works (use `:one`).

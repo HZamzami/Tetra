@@ -9,9 +9,9 @@ import (
 	"strings"
 	"sync"
 
-	"tetra/internal/db"
-	"tetra/internal/db/gen"
-	"tetra/internal/shift"
+	"github.com/HZamzami/tetra/internal/db"
+	"github.com/HZamzami/tetra/internal/db/gen"
+	"github.com/HZamzami/tetra/internal/shift"
 )
 
 // Locations (المشاعر) in display order; codes are the stable keys stored in the DB.

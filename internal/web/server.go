@@ -20,16 +20,16 @@ import (
 
 	"github.com/a-h/templ"
 
-	"tetra/internal/ai"
-	"tetra/internal/auth"
-	"tetra/internal/calls"
-	"tetra/internal/db"
-	"tetra/internal/db/gen"
-	"tetra/internal/directory"
-	"tetra/internal/excel"
-	"tetra/internal/realtime"
-	views "tetra/web/templates"
-	webassets "tetra/web"
+	"github.com/HZamzami/tetra/internal/ai"
+	"github.com/HZamzami/tetra/internal/auth"
+	"github.com/HZamzami/tetra/internal/calls"
+	"github.com/HZamzami/tetra/internal/db"
+	"github.com/HZamzami/tetra/internal/db/gen"
+	"github.com/HZamzami/tetra/internal/directory"
+	"github.com/HZamzami/tetra/internal/excel"
+	"github.com/HZamzami/tetra/internal/realtime"
+	webassets "github.com/HZamzami/tetra/web"
+	views "github.com/HZamzami/tetra/web/templates"
 )
 
 type Server struct {

@@ -1,4 +1,4 @@
-module tetra
+module github.com/HZamzami/tetra
 
 go 1.27.4
 

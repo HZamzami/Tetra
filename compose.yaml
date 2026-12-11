@@ -1,44 +1,31 @@
-# Production: app + Caddy (automatic HTTPS). Usage: docker compose up -d --build
+# Local development stack. Start with `just up` (it exports HOST_UID/HOST_GID for you).
+name: tetra
+
 services:
   app:
-    build: .
-    restart: unless-stopped
+    build:
+      context: .
+      target: dev
+    image: tetra-dev
+    # Run as the host user so generated files (templ, sqlc, css) are not owned by root.
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     env_file:
       - path: .env
         required: false
     environment:
-      COOKIE_SECURE: "true"
+      ADDR: ":8080"
+      DB_PATH: /app/devdata/tetra.db
+      ADMIN_USER: admin
+      ADMIN_PASSWORD: admin12345
+      TZ: Asia/Riyadh
     volumes:
-      - app_data:/data
-    expose:
-      - "8080"
-    read_only: true
-    healthcheck:
-      test: ["CMD", "/tetra", "healthcheck"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-
-  caddy:
-    image: caddy:2.11.9-alpine
-    restart: unless-stopped
-    cap_add: [NET_ADMIN]
+      # :z relabels for SELinux (Fedora / Bluefin); harmless elsewhere.
+      - .:/app:z
+      - gocache:/go-cache
+      - gomod:/go-mod
     ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    environment:
-      DOMAIN: ${DOMAIN:-localhost}
-    volumes:
-      - ./deploy/caddy:/etc/caddy:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      app:
-        condition: service_healthy
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
 
 volumes:
-  app_data:
-  caddy_data:
-  caddy_config:
+  gocache:
+  gomod:

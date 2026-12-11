@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"runtime"
@@ -12,7 +13,7 @@ import (
 	"github.com/pressly/goose/v3"
 	_ "modernc.org/sqlite"
 
-	"tetra/internal/db/gen"
+	"github.com/HZamzami/tetra/internal/db/gen"
 )
 
 //go:embed migrations/*.sql
@@ -59,8 +60,7 @@ func Open(ctx context.Context, path string) (*DB, error) {
 }
 
 func (d *DB) Close() error {
-	d.R.Close()
-	return d.W.Close()
+	return errors.Join(d.R.Close(), d.W.Close())
 }
 
 // Tx runs fn inside an IMMEDIATE write transaction.
@@ -69,7 +69,7 @@ func (d *DB) Tx(ctx context.Context, fn func(q *gen.Queries) error) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if err := fn(d.Q.WithTx(tx)); err != nil {
 		return err
 	}

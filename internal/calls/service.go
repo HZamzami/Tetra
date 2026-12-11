@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"tetra/internal/clock"
-	"tetra/internal/db"
-	"tetra/internal/db/gen"
-	"tetra/internal/directory"
-	"tetra/internal/shift"
+	"github.com/HZamzami/tetra/internal/clock"
+	"github.com/HZamzami/tetra/internal/db"
+	"github.com/HZamzami/tetra/internal/db/gen"
+	"github.com/HZamzami/tetra/internal/directory"
+	"github.com/HZamzami/tetra/internal/shift"
 )
 
 type Station struct {
@@ -76,8 +76,10 @@ var ErrNotFound = errors.New("call not found")
 const LevelAssessing = directory.LevelAssessing
 
 // Which inputs each call type uses.
-func usesCaller(t string) bool    { return t != directory.TypeBroadcast }
-func usesRequested(t string) bool { return t == directory.TypeIncident || t == directory.TypePatch || t == directory.TypeRequest || t == directory.TypeViolation }
+func usesCaller(t string) bool { return t != directory.TypeBroadcast }
+func usesRequested(t string) bool {
+	return t == directory.TypeIncident || t == directory.TypePatch || t == directory.TypeRequest || t == directory.TypeViolation
+}
 func needsRequested(t string) bool {
 	return t == directory.TypePatch || t == directory.TypeRequest || t == directory.TypeViolation
 }
@@ -165,7 +167,7 @@ func (s *Service) Validate(in *Input) FieldErrors {
 	case cc.Type != in.Type:
 		fe["case_code"] = "هذا الرمز لا يتبع نوع النداء المختار"
 	case len(cc.Levels) > 0:
-		if _, known := cc.Level(in.Level); !known && !(cc.NumericRisk() && in.Level == LevelAssessing) {
+		if _, known := cc.Level(in.Level); !known && (!cc.NumericRisk() || in.Level != LevelAssessing) {
 			fe["level"] = "اختر مستوى الخطورة"
 		}
 	default:
@@ -229,7 +231,10 @@ func (s *Service) Save(ctx context.Context, actor Actor, in Input) (int64, error
 	if prev != nil {
 		prevStatus, ackAt, progAt, closedAt = prev.Status, prev.AcknowledgedAt, prev.InProgressAt, prev.ClosedAt
 	}
-	type ev struct{ kind, contact, detail, at string; station *int64 }
+	type ev struct {
+		kind, contact, detail, at string
+		station                   *int64
+	}
 	var events []ev
 	add := func(kind, contact, detail string, station *int64) {
 		events = append(events, ev{kind, contact, detail, nowTS, station})

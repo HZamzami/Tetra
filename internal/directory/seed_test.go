@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"tetra/internal/db"
+	"github.com/HZamzami/tetra/internal/db"
 )
 
 func TestParseContactsCleansAndDedupes(t *testing.T) {
@@ -40,7 +40,7 @@ func TestEmbeddedSeedParses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	cs, _, err := ParseContacts(f)
 	if err != nil {
 		t.Fatal(err)

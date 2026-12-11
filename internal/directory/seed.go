@@ -8,10 +8,10 @@ import (
 	"log/slog"
 	"strings"
 
-	"tetra/internal/clock"
-	"tetra/internal/db"
-	"tetra/internal/db/gen"
-	"tetra/internal/shift"
+	"github.com/HZamzami/tetra/internal/clock"
+	"github.com/HZamzami/tetra/internal/db"
+	"github.com/HZamzami/tetra/internal/db/gen"
+	"github.com/HZamzami/tetra/internal/shift"
 )
 
 var defaultChannels = []string{
@@ -210,7 +210,7 @@ func Seed(ctx context.Context, d *db.DB, log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		cs, notes, err := ParseContacts(f)
 		if err != nil {
 			return err
@@ -254,7 +254,7 @@ func Seed(ctx context.Context, d *db.DB, log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		rows, err := readTSV(f)
 		if err != nil {
 			return err

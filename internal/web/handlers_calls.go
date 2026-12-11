@@ -9,12 +9,12 @@ import (
 	"strconv"
 	"time"
 
-	"tetra/internal/calls"
-	"tetra/internal/clock"
-	"tetra/internal/db/gen"
-	"tetra/internal/excel"
-	"tetra/internal/realtime"
-	views "tetra/web/templates"
+	"github.com/HZamzami/tetra/internal/calls"
+	"github.com/HZamzami/tetra/internal/clock"
+	"github.com/HZamzami/tetra/internal/db/gen"
+	"github.com/HZamzami/tetra/internal/excel"
+	"github.com/HZamzami/tetra/internal/realtime"
+	views "github.com/HZamzami/tetra/web/templates"
 )
 
 const deleteWindow = 15 * time.Minute
@@ -190,7 +190,7 @@ func (s *Server) callDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess := session(r)
-	if !sess.IsAdmin() && !(f.WriterUserID == sess.User.ID && recent(f.CreatedAt, deleteWindow)) {
+	if !sess.IsAdmin() && (f.WriterUserID != sess.User.ID || !recent(f.CreatedAt, deleteWindow)) {
 		http.Error(w, "الحذف متاح للمشرف أو لكاتب النداء خلال ١٥ دقيقة من إنشائه", http.StatusForbidden)
 		return
 	}
@@ -344,9 +344,9 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case <-tick.C:
-			fmt.Fprint(w, ": ping\n\n")
+			_, _ = fmt.Fprint(w, ": ping\n\n")
 		case ev := <-ch:
-			fmt.Fprintf(w, "event: %s\ndata: %d\n\n", ev, time.Now().Unix())
+			_, _ = fmt.Fprintf(w, "event: %s\ndata: %d\n\n", ev, time.Now().Unix())
 		}
 		if err := rc.Flush(); err != nil {
 			return

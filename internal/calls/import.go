@@ -4,17 +4,17 @@ import (
 	"context"
 	"strings"
 
-	"tetra/internal/clock"
-	"tetra/internal/db/gen"
-	"tetra/internal/directory"
-	"tetra/internal/shift"
+	"github.com/HZamzami/tetra/internal/clock"
+	"github.com/HZamzami/tetra/internal/db/gen"
+	"github.com/HZamzami/tetra/internal/directory"
+	"github.com/HZamzami/tetra/internal/shift"
 )
 
 // ImportRow is one legacy spreadsheet row, already parsed to text.
 type ImportRow struct {
 	LegacyID, Date, Time, Officer, Writer, Channel, CallerCode, Requested, CaseCode string
-	Level, Location, Log, Notes, Status, MalikRef, ClosedDate                     string
-	DurationSec                                                                    *int64
+	Level, Location, Log, Notes, Status, MalikRef, ClosedDate                       string
+	DurationSec                                                                     *int64
 }
 
 // legacyType maps the old mixed code list onto call types.

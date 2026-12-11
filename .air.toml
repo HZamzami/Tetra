@@ -1,18 +1,20 @@
+# Hot reload for local development (runs inside the dev container).
 root = "."
 tmp_dir = "tmp"
 
 [build]
-  pre_cmd = ["templ generate"]
-  cmd = "go build -o ./tmp/tetra ./cmd/tetra"
-  entrypoint = ["./tmp/tetra"]
+  cmd = "templ generate && tailwindcss -i web/styles/input.css -o web/static/css/app.css && go build -o ./tmp/server ./cmd/server"
+  entrypoint = ["./tmp/server"]
   include_ext = ["go", "templ", "sql", "tsv", "css", "js"]
-  exclude_dir = ["tmp", "devdata", "legacy", "node_modules", ".git", ".claude"]
+  exclude_dir = ["tmp", "devdata", "legacy", "node_modules", ".git", ".claude", "web/static/css"]
   exclude_regex = ["_templ\\.go$", "_test\\.go$"]
   delay = 300
-  poll = true
-  poll_interval = 500
+  kill_delay = "1s"
   send_interrupt = true
-  kill_delay = "2s"
+  stop_on_error = true
 
 [log]
-  main_only = true
+  time = false
+
+[misc]
+  clean_on_exit = true

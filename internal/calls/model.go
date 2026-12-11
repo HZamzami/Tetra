@@ -3,7 +3,7 @@ package calls
 import (
 	"strings"
 
-	"tetra/internal/db/gen"
+	"github.com/HZamzami/tetra/internal/db/gen"
 )
 
 // Call is the flattened read model used by the UI and the Excel export.

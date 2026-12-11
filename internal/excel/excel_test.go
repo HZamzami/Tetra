@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"tetra/internal/calls"
+	"github.com/HZamzami/tetra/internal/calls"
 )
 
 func TestExportImportRoundTrip(t *testing.T) {

@@ -12,14 +12,14 @@ import (
 	"syscall"
 	"time"
 
-	"tetra/internal/ai"
-	"tetra/internal/auth"
-	"tetra/internal/calls"
-	"tetra/internal/config"
-	"tetra/internal/db"
-	"tetra/internal/directory"
-	"tetra/internal/realtime"
-	"tetra/internal/web"
+	"github.com/HZamzami/tetra/internal/ai"
+	"github.com/HZamzami/tetra/internal/auth"
+	"github.com/HZamzami/tetra/internal/calls"
+	"github.com/HZamzami/tetra/internal/config"
+	"github.com/HZamzami/tetra/internal/db"
+	"github.com/HZamzami/tetra/internal/directory"
+	"github.com/HZamzami/tetra/internal/realtime"
+	"github.com/HZamzami/tetra/internal/web"
 )
 
 func main() {
@@ -48,7 +48,7 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	defer d.Close()
+	defer func() { _ = d.Close() }()
 
 	if err := directory.Seed(ctx, d, log); err != nil {
 		return err
@@ -101,20 +101,26 @@ func run(log *slog.Logger) error {
 	return hs.Shutdown(shCtx)
 }
 
+// healthcheck probes /healthz on ADDR so distroless images need no curl.
 func healthcheck() int {
 	addr := os.Getenv("ADDR")
-	if addr == "" || addr[0] == ':' {
+	if addr == "" {
+		addr = ":8080"
+	}
+	if addr[0] == ':' {
 		addr = "127.0.0.1" + addr
 	}
-	if addr == "127.0.0.1" {
-		addr += ":8080"
-	}
-	c := http.Client{Timeout: 3 * time.Second}
-	resp, err := c.Get("http://" + addr + "/healthz")
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/healthz", nil) //nolint:gosec // ADDR is our own listen address
 	if err != nil {
 		return 1
 	}
-	resp.Body.Close()
+	resp, err := http.DefaultClient.Do(req) //nolint:gosec // ADDR is our own listen address
+	if err != nil {
+		return 1
+	}
+	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		return 1
 	}

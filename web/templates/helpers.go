@@ -9,11 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"tetra/internal/auth"
-	"tetra/internal/calls"
-	"tetra/internal/db/gen"
-	"tetra/internal/directory"
-	"tetra/internal/shift"
+	"github.com/HZamzami/tetra/internal/auth"
+	"github.com/HZamzami/tetra/internal/calls"
+	"github.com/HZamzami/tetra/internal/db/gen"
+	"github.com/HZamzami/tetra/internal/directory"
+	"github.com/HZamzami/tetra/internal/shift"
 )
 
 // Officers lists active users for the acting-for control; set by the server.
@@ -276,11 +276,11 @@ type dirType struct {
 
 func DirJSON(dir *directory.Directory) string {
 	var out struct {
-		Contacts []dirContact `json:"contacts"`
-		Codes    []dirCode    `json:"codes"`
-		Types    []dirType    `json:"types"`
-		Shifts   []dirShift   `json:"shifts"`
-		Assess   string       `json:"assess"`
+		Contacts []dirContact      `json:"contacts"`
+		Codes    []dirCode         `json:"codes"`
+		Types    []dirType         `json:"types"`
+		Shifts   []dirShift        `json:"shifts"`
+		Assess   string            `json:"assess"`
 		Stations map[string]string `json:"homeStation"` // call-sign → station
 	}
 	out.Stations = map[string]string{}

@@ -7,8 +7,8 @@ import (
 	"log/slog"
 	"time"
 
-	"tetra/internal/db"
-	"tetra/internal/db/gen"
+	"github.com/HZamzami/tetra/internal/db"
+	"github.com/HZamzami/tetra/internal/db/gen"
 )
 
 // Store is a pure-Go scs session store on the app's SQLite database
@@ -50,7 +50,9 @@ func (s *Store) DeleteCtx(ctx context.Context, token string) error {
 	return s.db.Q.DeleteSession(ctx, token)
 }
 
-func (s *Store) Find(token string) ([]byte, bool, error) { return s.FindCtx(context.Background(), token) }
+func (s *Store) Find(token string) ([]byte, bool, error) {
+	return s.FindCtx(context.Background(), token)
+}
 func (s *Store) Commit(token string, b []byte, expiry time.Time) error {
 	return s.CommitCtx(context.Background(), token, b, expiry)
 }

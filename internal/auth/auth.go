@@ -12,9 +12,9 @@ import (
 	"github.com/alexedwards/scs/v2"
 	"golang.org/x/crypto/bcrypt"
 
-	"tetra/internal/clock"
-	"tetra/internal/db"
-	"tetra/internal/db/gen"
+	"github.com/HZamzami/tetra/internal/clock"
+	"github.com/HZamzami/tetra/internal/db"
+	"github.com/HZamzami/tetra/internal/db/gen"
 )
 
 const (
@@ -56,7 +56,7 @@ var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("tetra-dummy"), bcrypt.Def
 func (a *Auth) Login(ctx context.Context, username, pw string) (gen.User, error) {
 	u, err := a.db.RQ.GetUserByUsername(ctx, username)
 	if errors.Is(err, sql.ErrNoRows) {
-		bcrypt.CompareHashAndPassword(dummyHash, []byte(pw))
+		_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(pw)) // equalise timing
 		return gen.User{}, ErrBadLogin
 	} else if err != nil {
 		return gen.User{}, err
@@ -74,7 +74,9 @@ func (a *Auth) Login(ctx context.Context, username, pw string) (gen.User, error)
 
 func (a *Auth) Logout(ctx context.Context) error { return a.SM.Destroy(ctx) }
 
-func (a *Auth) SetActingFor(ctx context.Context, officerID int64) { a.SM.Put(ctx, keyActing, officerID) }
+func (a *Auth) SetActingFor(ctx context.Context, officerID int64) {
+	a.SM.Put(ctx, keyActing, officerID)
+}
 
 type ctxKey struct{}
 

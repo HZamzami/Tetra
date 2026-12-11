@@ -10,8 +10,8 @@ var (
 	spaces      = regexp.MustCompile(`\s+`)
 	letterDigit = regexp.MustCompile(`([^\d\s])(\d)`)
 	// tatweel, bidi marks, zero-width chars, NBSP
-	invisible = strings.NewReplacer("ـ", "", "‏", "", "‎", "", "​", "",
-		"‌", "", "‍", "", "‪", "", "‫", "", "‬", "", " ", " ")
+	invisible = strings.NewReplacer("ـ", "", "\u200f", "", "\u200e", "", "\u200b", "",
+		"\u200c", "", "\u200d", "", "\u202a", "", "\u202b", "", "\u202c", "", "\u00a0", " ")
 )
 
 // CleanText trims, collapses whitespace and removes tatweel / invisible marks.

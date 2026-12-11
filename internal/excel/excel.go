@@ -12,7 +12,7 @@ import (
 
 	"github.com/xuri/excelize/v2"
 
-	"tetra/internal/calls"
+	"github.com/HZamzami/tetra/internal/calls"
 )
 
 // Headers is the legacy 25-column layout, spelled exactly as in the original sheet.
@@ -46,7 +46,7 @@ func Row(c calls.Call) []any {
 
 func Export(w io.Writer, rows []calls.Call) error {
 	f := excelize.NewFile()
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if err := f.SetSheetName("Sheet1", sheet); err != nil {
 		return err
 	}
@@ -95,7 +95,7 @@ func Read(r io.Reader) ([]Record, error) {
 	if err != nil {
 		return nil, fmt.Errorf("الملف ليس ملف Excel صالحاً: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	sheets := f.GetSheetList()
 	if len(sheets) == 0 {
 		return nil, fmt.Errorf("الملف فارغ")

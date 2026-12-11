@@ -4,11 +4,11 @@ import "testing"
 
 func TestCleanCode(t *testing.T) {
 	for in, want := range map[string]string{
-		"مالك2":          "مالك 2",
-		"دعم1":           "دعم 1",
-		" محطة حراسات ":  "محطة حراسات",
+		"مالك2":         "مالك 2",
+		"دعم1":          "دعم 1",
+		" محطة حراسات ": "محطة حراسات",
 		"كدانة 1 مساند": "كدانة 1 مساند",
-		"صحاري  100":     "صحاري 100",
+		"صحاري  100":    "صحاري 100",
 	} {
 		if got := CleanCode(in); got != want {
 			t.Errorf("CleanCode(%q) = %q, want %q", in, got, want)
@@ -28,7 +28,7 @@ func TestCleanText(t *testing.T) {
 func TestCleanPhone(t *testing.T) {
 	cases := []struct{ in, phone, problem string }{
 		{"503980987", "503980987", ""},
-		{"541006962‏", "541006962", ""},
+		{"541006962\u200f", "541006962", ""},
 		{"966 50 143 8153", "501438153", ""},
 		{"0125535936", "0125535936", ""},
 		{"920014234", "920014234", ""},

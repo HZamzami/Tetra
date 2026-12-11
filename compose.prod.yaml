@@ -1,0 +1,33 @@
+# Production stack. The server's shared Caddy proxies tetra.<domain> to
+# 127.0.0.1:8082 (see README "Deploy").
+#
+#   cp .env.example .env.prod   # set ADMIN_PASSWORD etc.
+#   just prod
+name: tetra-prod
+
+services:
+  app:
+    build:
+      context: .
+      target: prod
+    image: tetra:latest
+    restart: unless-stopped
+    env_file:
+      - path: .env.prod
+        required: false
+    environment:
+      COOKIE_SECURE: "true"
+    volumes:
+      - app_data:/data
+    ports:
+      - "127.0.0.1:${APP_PORT:-8082}:8080"
+    read_only: true
+    healthcheck:
+      test: ["CMD", "/server", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  app_data:

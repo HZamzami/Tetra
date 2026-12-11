@@ -10,15 +10,15 @@ import (
 	"strings"
 	"time"
 
-	"tetra/internal/auth"
-	"tetra/internal/clock"
-	"tetra/internal/calls"
-	"tetra/internal/db/gen"
-	"tetra/internal/directory"
-	"tetra/internal/excel"
-	"tetra/internal/realtime"
-	"tetra/internal/shift"
-	views "tetra/web/templates"
+	"github.com/HZamzami/tetra/internal/auth"
+	"github.com/HZamzami/tetra/internal/calls"
+	"github.com/HZamzami/tetra/internal/clock"
+	"github.com/HZamzami/tetra/internal/db/gen"
+	"github.com/HZamzami/tetra/internal/directory"
+	"github.com/HZamzami/tetra/internal/excel"
+	"github.com/HZamzami/tetra/internal/realtime"
+	"github.com/HZamzami/tetra/internal/shift"
+	views "github.com/HZamzami/tetra/web/templates"
 )
 
 func (s *Server) page(r *http.Request, active string) views.AdminPage {
@@ -40,7 +40,7 @@ func (s *Server) back(w http.ResponseWriter, r *http.Request, to, flash string, 
 	} else if flash != "" {
 		s.Auth.SM.Put(r.Context(), "flash", flash)
 	}
-	http.Redirect(w, r, to, http.StatusSeeOther)
+	http.Redirect(w, r, to, http.StatusSeeOther) //nolint:gosec // callers pass local /admin paths only
 }
 
 func pathID(r *http.Request) int64 {
@@ -374,7 +374,7 @@ func (s *Server) adminImportPreview(w http.ResponseWriter, r *http.Request) {
 		s.back(w, r, "/admin/import", "", fmt.Errorf("اختر ملف Excel"))
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	recs, err := excel.Read(f)
 	if err != nil {
 		p := s.page(r, "import")

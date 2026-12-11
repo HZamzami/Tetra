@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"tetra/internal/calls"
-	"tetra/internal/clock"
-	"tetra/internal/db"
-	"tetra/internal/db/gen"
-	"tetra/internal/directory"
+	"github.com/HZamzami/tetra/internal/calls"
+	"github.com/HZamzami/tetra/internal/clock"
+	"github.com/HZamzami/tetra/internal/db"
+	"github.com/HZamzami/tetra/internal/db/gen"
+	"github.com/HZamzami/tetra/internal/directory"
 )
 
 type env struct {
@@ -32,7 +32,7 @@ func setup(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { d.Close() })
+	t.Cleanup(func() { _ = d.Close() })
 	if err := directory.Seed(ctx, d, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatal(err)
 	}
@@ -113,13 +113,17 @@ func TestIncidentLifecycle(t *testing.T) {
 	// close, then reopen
 	e.now = e.now.Add(10 * time.Minute)
 	in.Status = calls.StatusClosed
-	e.svc.Save(ctx, e.actor(), in)
+	if _, err := e.svc.Save(ctx, e.actor(), in); err != nil {
+		t.Fatal(err)
+	}
 	f, _ = e.svc.Get(ctx, id)
 	if f.ClosedAt == nil || *f.ClosedAt != clock.TS(e.now) {
 		t.Errorf("closed_at: %v", f.ClosedAt)
 	}
 	in.Status = calls.StatusOpen
-	e.svc.Save(ctx, e.actor(), in)
+	if _, err := e.svc.Save(ctx, e.actor(), in); err != nil {
+		t.Fatal(err)
+	}
 	f, _ = e.svc.Get(ctx, id)
 	if f.ClosedAt != nil || !strings.HasSuffix(kinds(f), "reopened") {
 		t.Errorf("reopen: %v %s", f.ClosedAt, kinds(f))
@@ -140,7 +144,9 @@ func TestIncidentLifecycle(t *testing.T) {
 		t.Errorf("v_calls: %q %q ack=%v esc=%d noresp=%d", typ, cat, ack, escalated, noResp)
 	}
 	var evs int
-	e.d.R.QueryRowContext(ctx, `SELECT count(*) FROM v_call_events WHERE call_id = ?`, id).Scan(&evs)
+	if err := e.d.R.QueryRowContext(ctx, `SELECT count(*) FROM v_call_events WHERE call_id = ?`, id).Scan(&evs); err != nil {
+		t.Fatal(err)
+	}
 	if evs < 8 {
 		t.Errorf("v_call_events rows: %d", evs)
 	}
@@ -192,11 +198,15 @@ func TestInstantTypesAndUnitBoard(t *testing.T) {
 		t.Errorf("unit board: %v", got)
 	}
 	var n int
-	e.d.R.QueryRowContext(ctx, `SELECT count(*) FROM v_radio_checks WHERE code = 'ضعيف'`).Scan(&n)
+	if err := e.d.R.QueryRowContext(ctx, `SELECT count(*) FROM v_radio_checks WHERE code = 'ضعيف'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
 	if n != 1 {
 		t.Errorf("radio checks filterable: %d", n)
 	}
-	e.d.R.QueryRowContext(ctx, `SELECT count(*) FROM v_unit_status`).Scan(&n)
+	if err := e.d.R.QueryRowContext(ctx, `SELECT count(*) FROM v_unit_status`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
 	if n != 2 {
 		t.Errorf("v_unit_status rows: %d", n)
 	}
@@ -250,7 +260,9 @@ func TestNotesOnlyEditableByAuthor(t *testing.T) {
 		t.Errorf("another user must not edit the note:\n%s", f.Log)
 	}
 	in.NoteEdits = []calls.NoteEdit{{ID: noteID, Delete: true}}
-	e.svc.Save(ctx, e.actor(), in)
+	if _, err := e.svc.Save(ctx, e.actor(), in); err != nil {
+		t.Fatal(err)
+	}
 	f, _ = e.svc.Get(ctx, id)
 	if strings.Contains(f.Log, "ملاحظة أولى") {
 		t.Errorf("author delete failed:\n%s", f.Log)

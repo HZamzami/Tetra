@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"strings"
 
-	"tetra/internal/auth"
-	"tetra/internal/db/gen"
-	views "tetra/web/templates"
+	"github.com/HZamzami/tetra/internal/auth"
+	"github.com/HZamzami/tetra/internal/db/gen"
+	views "github.com/HZamzami/tetra/web/templates"
 )
 
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {

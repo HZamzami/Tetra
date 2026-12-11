@@ -2,17 +2,18 @@
 
 Server-rendered web app for logging radio calls across منى / مزدلفة / عرفات. Operators use it from a browser; nothing installs on the ops PCs.
 
-**Stack:** Go 1.27 · chi · templ · htmx 2 (+ SSE) · Alpine 3 · Tailwind v4 (standalone CLI) · SQLite (modernc, pure Go) · sqlc · goose · Docker + Caddy.
+**Stack:** Go 1.27 · net/http · templ · htmx 2 (+ SSE) · Alpine 3 · Tailwind v4 (standalone CLI) · SQLite (modernc, pure Go) · sqlc · goose · Docker (Caddy on the host).
 
 ## Run it (dev)
 
 ```sh
-make dev          # http://localhost:8080   (first login: admin / admin12345, then you must change it)
-make test         # unit tests
-make gen          # after editing SQL queries or .templ files outside `make dev`
+just up           # http://localhost:8080   (first login: admin / admin12345, then you must change it)
+just test         # unit tests
+just gen          # after editing SQL queries or .templ files
+just              # list every recipe
 ```
 
-The host needs only Docker. Go, templ, sqlc, air and Tailwind live in the `tools` image (`Dockerfile`, target `tools`). Dev data is kept in `./devdata/`.
+The host needs only Docker. Go, templ, sqlc, air and Tailwind live in the dev image (`Dockerfile`, target `dev`). Dev data is kept in `./devdata/`.
 
 ## How it works
 
@@ -90,29 +91,42 @@ SQLite file: `/data/tetra.db` in production (the `app_data` volume) and `devdata
 
 **Connecting Power BI:**
 1. Install the SQLite ODBC driver (http://www.ch-werner.de/sqliteodbc/).
-2. Copy a backup (`make backup`, or the nightly Blob copy) to the analyst PC.
+2. Copy a backup (`just backup`) to the analyst PC.
 3. Create an ODBC DSN that points at the file.
 4. In Power BI: Get Data → ODBC → pick the DSN → select the `v_*` views.
 5. Relate `v_calls[call_id]` to `v_call_stations[call_id]` and `v_call_parties[call_id]`, and `v_dates[date]` to `v_calls[call_date]`.
 
 Read from a backup copy, never from the live file on the server.
 
-## Deploy (Azure VM)
+## Deploy
 
-1. Create a VM: Ubuntu 24.04, `Standard_B2s`, with a DNS label, and open ports 80/443. Then install Docker:
-   ```sh
-   az group create -n tetra-rg -l <region>
-   az vm create -g tetra-rg -n tetra-vm --image Ubuntu2404 --size Standard_B2s \
-     --admin-username azureuser --generate-ssh-keys --public-ip-sku Standard \
-     --public-ip-address-dns-name <label> --assign-identity
-   az vm open-port -g tetra-rg -n tetra-vm --port 80,443 --priority 900
-   ssh azureuser@<label>.<region>.cloudapp.azure.com 'curl -fsSL https://get.docker.com | sudo sh && sudo usermod -aG docker $USER'
-   ```
-2. On the VM, clone the repo, `cp .env.example .env`, and set `DOMAIN` (for example `<label>.<region>.cloudapp.azure.com`) and `ADMIN_PASSWORD`.
-3. Run `docker compose up -d --build`. Caddy obtains the HTTPS certificate automatically.
-4. Backups: run `deploy/backup.sh` nightly from cron (instructions are in the script). It takes a consistent SQLite `.backup` and uploads it to Azure Blob.
+The three Kidana apps (mashaer-analytics, Tetra, kidana-qa) share one server.
+Each publishes only on localhost; one Caddy, installed on the host
+(`sudo dnf install caddy` or `sudo apt install caddy`), serves them on their own
+subdomain with automatic HTTPS. Point an `A` record for each subdomain at the
+server, then put this in `/etc/caddy/Caddyfile` and run `sudo systemctl reload caddy`:
 
-Keep the database on the VM's local disk (the `app_data` volume). Never put it on Azure Files, SMB or NFS: SQLite locking is unreliable there.
+```caddy
+(app) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+mashaer.example.com { import app; reverse_proxy 127.0.0.1:8081 }
+tetra.example.com   { import app; reverse_proxy 127.0.0.1:8082 { flush_interval -1 } }
+qa.example.com      { import app; reverse_proxy 127.0.0.1:8083 }
+```
+
+Replace `example.com` with your domain. Start each app with `just prod` in its repo.
+
+Tetra: `cp .env.example .env.prod`, set `ADMIN_PASSWORD`, then `just prod` (listens on 127.0.0.1:8082).
+`just backup` writes a consistent SQLite snapshot to `./backups`; run it nightly from cron and copy the files off the server.
+Keep the database on the server's local disk (the `app_data` volume). Never put it on SMB or NFS: SQLite locking is unreliable there.
 
 ## Security notes
 
