@@ -47,7 +47,7 @@ lint:
 
 # Run all tests
 test *args:
-    {{run}} sh -c "templ generate && go test {{ if args == '' { './...' } else { args } }}"
+    {{run}} sh -c "templ generate && tailwindcss -i web/styles/input.css -o web/static/css/app.css && go test {{ if args == '' { './...' } else { args } }}"
 
 # Apply migrations to the dev database (the app also does this on start)
 migrate:
