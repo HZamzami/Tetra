@@ -40,24 +40,23 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) passwordPage(w http.ResponseWriter, r *http.Request) {
 	sess := session(r)
-	render(w, r, http.StatusOK, views.ChangePassword(sess, "", sess.User.MustChangePassword == 1))
+	render(w, r, http.StatusOK, views.ChangePassword(sess, ""))
 }
 
 func (s *Server) passwordSubmit(w http.ResponseWriter, r *http.Request) {
 	sess := session(r)
-	forced := sess.User.MustChangePassword == 1
 	if _, err := s.Auth.Login(r.Context(), sess.User.Username, r.FormValue("current")); err != nil {
-		render(w, r, http.StatusUnprocessableEntity, views.ChangePassword(sess, "كلمة المرور الحالية غير صحيحة", forced))
+		render(w, r, http.StatusUnprocessableEntity, views.ChangePassword(sess, "كلمة المرور الحالية غير صحيحة"))
 		return
 	}
 	nw := r.FormValue("new")
 	if len([]rune(nw)) < 8 || nw == r.FormValue("current") {
-		render(w, r, http.StatusUnprocessableEntity, views.ChangePassword(sess, "اختر كلمة مرور جديدة من ٨ أحرف على الأقل ومختلفة عن الحالية", forced))
+		render(w, r, http.StatusUnprocessableEntity, views.ChangePassword(sess, "اختر كلمة مرور جديدة من ٨ أحرف على الأقل ومختلفة عن الحالية"))
 		return
 	}
 	h, err := auth.HashPassword(nw)
 	if err == nil {
-		err = s.DB.Q.SetUserPassword(r.Context(), gen.SetUserPasswordParams{PasswordHash: h, MustChangePassword: 0, ID: sess.User.ID})
+		err = s.DB.Q.SetUserPassword(r.Context(), gen.SetUserPasswordParams{PasswordHash: h, ID: sess.User.ID})
 	}
 	if err != nil {
 		s.Log.Error("set password", "err", err)

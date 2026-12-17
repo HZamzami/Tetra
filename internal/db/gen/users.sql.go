@@ -21,19 +21,18 @@ func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
 }
 
 const createUser = `-- name: CreateUser :one
-INSERT INTO users (username, display_name, password_hash, role, contact_id, must_change_password, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?)
-RETURNING id, username, display_name, password_hash, role, contact_id, is_active, must_change_password, created_at
+INSERT INTO users (username, display_name, password_hash, role, contact_id, created_at)
+VALUES (?, ?, ?, ?, ?, ?)
+RETURNING id, username, display_name, password_hash, role, contact_id, is_active, created_at
 `
 
 type CreateUserParams struct {
-	Username           string `json:"username"`
-	DisplayName        string `json:"display_name"`
-	PasswordHash       string `json:"password_hash"`
-	Role               string `json:"role"`
-	ContactID          *int64 `json:"contact_id"`
-	MustChangePassword int64  `json:"must_change_password"`
-	CreatedAt          string `json:"created_at"`
+	Username     string `json:"username"`
+	DisplayName  string `json:"display_name"`
+	PasswordHash string `json:"password_hash"`
+	Role         string `json:"role"`
+	ContactID    *int64 `json:"contact_id"`
+	CreatedAt    string `json:"created_at"`
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
@@ -43,7 +42,6 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		arg.PasswordHash,
 		arg.Role,
 		arg.ContactID,
-		arg.MustChangePassword,
 		arg.CreatedAt,
 	)
 	var i User
@@ -55,14 +53,13 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.Role,
 		&i.ContactID,
 		&i.IsActive,
-		&i.MustChangePassword,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, username, display_name, password_hash, role, contact_id, is_active, must_change_password, created_at FROM users WHERE id = ?
+SELECT id, username, display_name, password_hash, role, contact_id, is_active, created_at FROM users WHERE id = ?
 `
 
 func (q *Queries) GetUser(ctx context.Context, id int64) (User, error) {
@@ -76,14 +73,13 @@ func (q *Queries) GetUser(ctx context.Context, id int64) (User, error) {
 		&i.Role,
 		&i.ContactID,
 		&i.IsActive,
-		&i.MustChangePassword,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const getUserByUsername = `-- name: GetUserByUsername :one
-SELECT id, username, display_name, password_hash, role, contact_id, is_active, must_change_password, created_at FROM users WHERE username = ?
+SELECT id, username, display_name, password_hash, role, contact_id, is_active, created_at FROM users WHERE username = ?
 `
 
 func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User, error) {
@@ -97,14 +93,13 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User,
 		&i.Role,
 		&i.ContactID,
 		&i.IsActive,
-		&i.MustChangePassword,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const listActiveUsers = `-- name: ListActiveUsers :many
-SELECT id, username, display_name, password_hash, role, contact_id, is_active, must_change_password, created_at FROM users WHERE is_active = 1 ORDER BY display_name
+SELECT id, username, display_name, password_hash, role, contact_id, is_active, created_at FROM users WHERE is_active = 1 ORDER BY display_name
 `
 
 func (q *Queries) ListActiveUsers(ctx context.Context) ([]User, error) {
@@ -124,7 +119,6 @@ func (q *Queries) ListActiveUsers(ctx context.Context) ([]User, error) {
 			&i.Role,
 			&i.ContactID,
 			&i.IsActive,
-			&i.MustChangePassword,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -141,22 +135,21 @@ func (q *Queries) ListActiveUsers(ctx context.Context) ([]User, error) {
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT u.id, u.username, u.display_name, u.password_hash, u.role, u.contact_id, u.is_active, u.must_change_password, u.created_at, CAST(COALESCE(c.code, '') AS TEXT) AS contact_code
+SELECT u.id, u.username, u.display_name, u.password_hash, u.role, u.contact_id, u.is_active, u.created_at, CAST(COALESCE(c.code, '') AS TEXT) AS contact_code
 FROM users u LEFT JOIN contacts c ON c.id = u.contact_id
 ORDER BY u.is_active DESC, u.display_name
 `
 
 type ListUsersRow struct {
-	ID                 int64  `json:"id"`
-	Username           string `json:"username"`
-	DisplayName        string `json:"display_name"`
-	PasswordHash       string `json:"password_hash"`
-	Role               string `json:"role"`
-	ContactID          *int64 `json:"contact_id"`
-	IsActive           int64  `json:"is_active"`
-	MustChangePassword int64  `json:"must_change_password"`
-	CreatedAt          string `json:"created_at"`
-	ContactCode        string `json:"contact_code"`
+	ID           int64  `json:"id"`
+	Username     string `json:"username"`
+	DisplayName  string `json:"display_name"`
+	PasswordHash string `json:"password_hash"`
+	Role         string `json:"role"`
+	ContactID    *int64 `json:"contact_id"`
+	IsActive     int64  `json:"is_active"`
+	CreatedAt    string `json:"created_at"`
+	ContactCode  string `json:"contact_code"`
 }
 
 func (q *Queries) ListUsers(ctx context.Context) ([]ListUsersRow, error) {
@@ -176,7 +169,6 @@ func (q *Queries) ListUsers(ctx context.Context) ([]ListUsersRow, error) {
 			&i.Role,
 			&i.ContactID,
 			&i.IsActive,
-			&i.MustChangePassword,
 			&i.CreatedAt,
 			&i.ContactCode,
 		); err != nil {
@@ -194,17 +186,16 @@ func (q *Queries) ListUsers(ctx context.Context) ([]ListUsersRow, error) {
 }
 
 const setUserPassword = `-- name: SetUserPassword :exec
-UPDATE users SET password_hash = ?, must_change_password = ? WHERE id = ?
+UPDATE users SET password_hash = ? WHERE id = ?
 `
 
 type SetUserPasswordParams struct {
-	PasswordHash       string `json:"password_hash"`
-	MustChangePassword int64  `json:"must_change_password"`
-	ID                 int64  `json:"id"`
+	PasswordHash string `json:"password_hash"`
+	ID           int64  `json:"id"`
 }
 
 func (q *Queries) SetUserPassword(ctx context.Context, arg SetUserPasswordParams) error {
-	_, err := q.db.ExecContext(ctx, setUserPassword, arg.PasswordHash, arg.MustChangePassword, arg.ID)
+	_, err := q.db.ExecContext(ctx, setUserPassword, arg.PasswordHash, arg.ID)
 	return err
 }
 

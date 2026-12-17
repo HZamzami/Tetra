@@ -195,7 +195,7 @@ func signRow(place, bg string) templ.Component {
 	})
 }
 
-func ChangePassword(s auth.Session, errMsg string, forced bool) templ.Component {
+func ChangePassword(s auth.Session, errMsg string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -224,17 +224,7 @@ func ChangePassword(s auth.Session, errMsg string, forced bool) templ.Component 
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "<main class=\"grid flex-1 place-items-center p-4\"><form method=\"post\" action=\"/account/password\" class=\"pop flex w-full max-w-[26rem] flex-col gap-5 p-7\"><h1 class=\"font-sign text-2xl font-semibold\">تغيير كلمة المرور</h1>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			if forced {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<p class=\"rounded-[var(--radius-field)] bg-warn-soft px-4 py-3 font-semibold text-warn\">اختر كلمة مرور جديدة خاصة بك قبل البدء.</p>")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "<div><label class=\"label\" for=\"cur\">كلمة المرور الحالية</label> <input id=\"cur\" name=\"current\" type=\"password\" class=\"field\" autocomplete=\"current-password\" required dir=\"ltr\"></div><div><label class=\"label\" for=\"new\">كلمة المرور الجديدة</label> <input id=\"new\" name=\"new\" type=\"password\" class=\"field\" autocomplete=\"new-password\" minlength=\"8\" required dir=\"ltr\"><p class=\"hint mt-1\">٨ أحرف على الأقل</p></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "<main class=\"grid flex-1 place-items-center p-4\"><form method=\"post\" action=\"/account/password\" class=\"pop flex w-full max-w-[26rem] flex-col gap-5 p-7\"><h1 class=\"font-sign text-2xl font-semibold\">تغيير كلمة المرور</h1><div><label class=\"label\" for=\"cur\">كلمة المرور الحالية</label> <input id=\"cur\" name=\"current\" type=\"password\" class=\"field\" autocomplete=\"current-password\" required dir=\"ltr\"></div><div><label class=\"label\" for=\"new\">كلمة المرور الجديدة</label> <input id=\"new\" name=\"new\" type=\"password\" class=\"field\" autocomplete=\"new-password\" minlength=\"8\" required dir=\"ltr\"><p class=\"hint mt-1\">٨ أحرف على الأقل</p></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -242,7 +232,7 @@ func ChangePassword(s auth.Session, errMsg string, forced bool) templ.Component 
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "<button class=\"btn btn-primary btn-lg\">حفظ كلمة المرور</button></form></main>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<button class=\"btn btn-primary btn-lg\">حفظ كلمة المرور</button></form></main>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

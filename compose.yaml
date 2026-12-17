@@ -16,7 +16,7 @@ services:
       ADDR: ":8080"
       DB_PATH: /app/devdata/tetra.db
       ADMIN_USER: admin
-      ADMIN_PASSWORD: admin12345
+      ADMIN_PASSWORD: admin
       TZ: Asia/Riyadh
     volumes:
       # :z relabels for SELinux (Fedora / Bluefin); harmless elsewhere.

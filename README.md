@@ -7,7 +7,7 @@ Server-rendered web app for logging radio calls across منى / مزدلفة / �
 ## Run it (dev)
 
 ```sh
-just up           # http://localhost:8080   (first login: admin / admin12345, then you must change it)
+just up           # http://localhost:8080   (login: admin / admin)
 just test         # unit tests
 just gen          # after editing SQL queries or .templ files
 just              # list every recipe

@@ -129,17 +129,9 @@ func redirectLogin(w http.ResponseWriter, r *http.Request) {
 
 func RequireUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s, ok := From(r.Context())
+		_, ok := From(r.Context())
 		if !ok {
 			redirectLogin(w, r)
-			return
-		}
-		if s.User.MustChangePassword == 1 && r.URL.Path != "/account/password" && r.URL.Path != "/logout" {
-			if r.Header.Get("HX-Request") == "true" {
-				w.Header().Set("HX-Redirect", "/account/password")
-				return
-			}
-			http.Redirect(w, r, "/account/password", http.StatusSeeOther)
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
@@ -172,7 +164,7 @@ func EnsureAdmin(ctx context.Context, d *db.DB, username, password string, log *
 		return err
 	}
 	_, err = d.Q.CreateUser(ctx, gen.CreateUserParams{
-		Username: username, DisplayName: "مشرف النظام", PasswordHash: h, Role: RoleAdmin, MustChangePassword: 1,
+		Username: username, DisplayName: "مشرف النظام", PasswordHash: h, Role: RoleAdmin,
 		CreatedAt: clock.NowTS(),
 	})
 	if err == nil {

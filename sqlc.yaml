@@ -1,7 +1,9 @@
 version: "2"
 sql:
   - engine: sqlite
-    schema: internal/db/migrations/0001_init.sql
+    schema:
+      - internal/db/migrations/0001_init.sql
+      - internal/db/migrations/0003_drop_must_change_password.sql
     queries: internal/db/queries
     gen:
       go:

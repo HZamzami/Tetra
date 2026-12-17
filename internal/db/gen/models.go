@@ -176,13 +176,12 @@ type Station struct {
 }
 
 type User struct {
-	ID                 int64  `json:"id"`
-	Username           string `json:"username"`
-	DisplayName        string `json:"display_name"`
-	PasswordHash       string `json:"password_hash"`
-	Role               string `json:"role"`
-	ContactID          *int64 `json:"contact_id"`
-	IsActive           int64  `json:"is_active"`
-	MustChangePassword int64  `json:"must_change_password"`
-	CreatedAt          string `json:"created_at"`
+	ID           int64  `json:"id"`
+	Username     string `json:"username"`
+	DisplayName  string `json:"display_name"`
+	PasswordHash string `json:"password_hash"`
+	Role         string `json:"role"`
+	ContactID    *int64 `json:"contact_id"`
+	IsActive     int64  `json:"is_active"`
+	CreatedAt    string `json:"created_at"`
 }

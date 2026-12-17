@@ -88,7 +88,7 @@ func (s *Server) adminUserCreate(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		_, err = s.DB.Q.CreateUser(r.Context(), gen.CreateUserParams{
 			Username: strings.TrimSpace(r.FormValue("username")), DisplayName: directory.CleanText(r.FormValue("display_name")),
-			PasswordHash: h, Role: role(r.FormValue("role")), MustChangePassword: 1, CreatedAt: clock.NowTS(),
+			PasswordHash: h, Role: role(r.FormValue("role")), CreatedAt: clock.NowTS(),
 		})
 	}
 	s.back(w, r, "/admin/users", "تمت إضافة المستخدم", err)
@@ -116,9 +116,9 @@ func (s *Server) adminUserPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	h, err := auth.HashPassword(pw)
 	if err == nil {
-		err = s.DB.Q.SetUserPassword(r.Context(), gen.SetUserPasswordParams{PasswordHash: h, MustChangePassword: 1, ID: pathID(r)})
+		err = s.DB.Q.SetUserPassword(r.Context(), gen.SetUserPasswordParams{PasswordHash: h, ID: pathID(r)})
 	}
-	s.back(w, r, "/admin/users", "تم تعيين كلمة مرور مؤقتة. سيُطلب تغييرها عند الدخول.", err)
+	s.back(w, r, "/admin/users", "تم تعيين كلمة المرور", err)
 }
 
 func role(v string) string {

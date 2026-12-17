@@ -55,14 +55,11 @@ templ signRow(place, bg string) {
 	</li>
 }
 
-templ ChangePassword(s auth.Session, errMsg string, forced bool) {
+templ ChangePassword(s auth.Session, errMsg string) {
 	@AppShell("كلمة المرور", s, "") {
 		<main class="grid flex-1 place-items-center p-4">
 			<form method="post" action="/account/password" class="pop flex w-full max-w-[26rem] flex-col gap-5 p-7">
 				<h1 class="font-sign text-2xl font-semibold">تغيير كلمة المرور</h1>
-				if forced {
-					<p class="rounded-[var(--radius-field)] bg-warn-soft px-4 py-3 font-semibold text-warn">اختر كلمة مرور جديدة خاصة بك قبل البدء.</p>
-				}
 				<div>
 					<label class="label" for="cur">كلمة المرور الحالية</label>
 					<input id="cur" name="current" type="password" class="field" autocomplete="current-password" required dir="ltr"/>

@@ -52,13 +52,12 @@ templ AdminUsers(p AdminPage, users []gen.ListUsersRow) {
 		<form method="post" action="/admin/users" class="panel mb-5 grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-5 xl:items-end">
 			<div><label class="label" for="nu-name">الاسم الظاهر</label><input id="nu-name" name="display_name" class="field" required placeholder="مثال: عماد نجدية"/></div>
 			<div><label class="label" for="nu-user">اسم الدخول</label><input id="nu-user" name="username" class="field" required dir="ltr" pattern="[A-Za-z0-9._-]{3,}" title="أحرف إنجليزية وأرقام فقط"/></div>
-			<div><label class="label" for="nu-pass">كلمة مرور مؤقتة</label><input id="nu-pass" name="password" class="field" required minlength="8" dir="ltr"/></div>
+			<div><label class="label" for="nu-pass">كلمة المرور</label><input id="nu-pass" name="password" class="field" required minlength="8" dir="ltr"/></div>
 			<div>
 				<label class="label" for="nu-role">الصلاحية</label>
 				<select id="nu-role" name="role" class="field"><option value="operator">مشغّل</option><option value="admin">مشرف</option></select>
 			</div>
 			<button class="btn btn-primary">@IconPlus() إضافة مستخدم</button>
-			<p class="hint sm:col-span-2 xl:col-span-5">سيُطلب من المستخدم تغيير كلمة المرور المؤقتة عند أول دخول.</p>
 		</form>
 		<div class="panel overflow-x-auto">
 			<table class="w-full">
@@ -83,7 +82,7 @@ templ AdminUsers(p AdminPage, users []gen.ListUsersRow) {
 							</td>
 							<td class="px-3 py-1.5">
 								<form method="post" action={ templ.SafeURL("/admin/users/" + Itoa(u.ID) + "/password") } class="flex gap-2">
-									<input name="password" class="field min-h-9 w-36 py-1" minlength="8" required dir="ltr" placeholder="مؤقتة جديدة"/>
+									<input name="password" class="field min-h-9 w-36 py-1" minlength="8" required dir="ltr" placeholder="كلمة مرور جديدة"/>
 									<button class="btn">تعيين</button>
 								</form>
 							</td>
