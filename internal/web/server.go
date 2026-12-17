@@ -2,7 +2,6 @@
 package web
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -24,7 +23,6 @@ import (
 	"github.com/HZamzami/tetra/internal/auth"
 	"github.com/HZamzami/tetra/internal/calls"
 	"github.com/HZamzami/tetra/internal/db"
-	"github.com/HZamzami/tetra/internal/db/gen"
 	"github.com/HZamzami/tetra/internal/directory"
 	"github.com/HZamzami/tetra/internal/excel"
 	"github.com/HZamzami/tetra/internal/realtime"
@@ -56,13 +54,6 @@ type pendingImport struct {
 func (s *Server) Routes() http.Handler {
 	static, _ := fs.Sub(webassets.Static, "static")
 	views.AssetVersion = assetVersion(static)
-	views.Officers = func(ctx context.Context) []gen.User {
-		us, err := s.DB.RQ.ListActiveUsers(ctx)
-		if err != nil {
-			s.Log.Error("list officers", "err", err)
-		}
-		return us
-	}
 
 	fileSrv := http.StripPrefix("/static/", http.FileServerFS(static))
 	staticH := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

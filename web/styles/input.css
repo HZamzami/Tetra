@@ -127,14 +127,6 @@
   transition: background-color 120ms;
   &:hover { background: var(--surface-2); }
 }
-@utility cassette {
-  display: inline-flex; align-items: center; gap: 0.35rem;
-  height: 2.125rem; min-width: 6.5rem; max-width: 11rem; padding: 0 0.6rem;
-  border-radius: var(--radius-field); border: 1.5px dashed var(--line-strong);
-  color: var(--strip-mute); font-weight: 600; font-size: 0.82rem; white-space: nowrap;
-  &[data-full="true"] { border: 1.5px solid var(--gold); color: var(--ink); background: #F0EAE0; }
-}
-
 /* ══ Road sign (login + print header) ════════════════════════════════ */
 @utility sign-panel {
   position: relative; color: #fff; background: var(--sign);

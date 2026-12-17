@@ -24,7 +24,6 @@ templ CallForm(vm FormVM) {
 		@keydown.alt.6.prevent="pickRisk(2)"
 		@keydown.alt.7.prevent="pickRisk(3)"
 		@picked="advance($event)"
-		@keydown.ctrl.p.prevent="park()"
 		@keydown.alt.1.prevent="setLocation('منى')"
 		@keydown.alt.2.prevent="setLocation('مزدلفة')"
 		@keydown.alt.3.prevent="setLocation('عرفات')"
@@ -132,7 +131,20 @@ templ incidentLine(vm FormVM) {
 						<option value={ c }>{ c }</option>
 					}
 				</select>
-				<select id="f-officer" class="field w-[9rem]" x-model.number="s.officerId" aria-label="ضابط المحطة" title="ضابط المحطة" aria-invalid={ vm.Invalid("officer") }>
+				<select
+					id="f-officer"
+					class="field w-[9rem]"
+					x-model.number="s.officerId"
+					aria-label="ضابط المحطة"
+					title="ضابط المحطة"
+					aria-invalid={ vm.Invalid("officer") }
+					if vm.IsNew() {
+						name="officer_id"
+						hx-post="/acting-for"
+						hx-trigger="change"
+						hx-swap="none"
+					}
+				>
 					for _, o := range vm.Officers {
 						<option value={ Itoa(o.ID) }>{ o.DisplayName }</option>
 					}
@@ -142,7 +154,7 @@ templ incidentLine(vm FormVM) {
 					<span class="h-4 w-px bg-line"></span>
 					<input class="num w-[4.3rem] bg-transparent text-[0.88rem] font-semibold outline-hidden" inputmode="numeric" maxlength="8" placeholder="HH:MM:SS" x-model="s.time" @input="s.manual = true" @blur="s.time = normTime(s.time)" aria-label="الوقت" aria-invalid={ vm.Invalid("time") }/>
 				</label>
-				<button type="button" class="btn btn-sm" x-show="s.manual" x-cloak @click="snapNow()" title="العودة للوقت الحالي">الآن</button>
+				<button type="button" class="btn btn-sm" x-show="s.manual && !s.id" x-cloak @click="snapNow()" title="العودة للوقت الحالي">الآن</button>
 				<button type="button" class="btn w-[2.125rem] px-0 2xl:hidden" @click="ctxOpen = !ctxOpen" :aria-pressed="ctxOpen" title="تفاصيل المتصل والحالة">@IconUsers()</button>
 			</div>
 		</div>
@@ -199,8 +211,6 @@ templ transcript(vm FormVM) {
 				<button type="button" class="chip" x-show="pendingParties().length" @click="ackAll()">✓ تأكيد الاستلام</button>
 				<button type="button" class="chip" x-show="pendingParties().length" @click="noResponse()">✕ لم يستجب</button>
 				<button type="button" class="chip" x-show="s.type === 'incident' || s.type === 'request'" @click="requestPresence()">طلب الحضور</button>
-				<button type="button" class="chip" x-show="s.status !== 'قيد المعالجة' && (s.type === 'incident' || s.type === 'request')" @click="s.status = 'قيد المعالجة'">◐ قيد المعالجة</button>
-				<button type="button" class="chip" x-show="s.status !== 'مغلق'" @click="s.status = 'مغلق'">● تمت المعالجة / إغلاق</button>
 			</div>
 		</div>
 		<div class="min-h-0 flex-1 px-6 py-3">
@@ -293,17 +303,15 @@ templ statusBar(vm FormVM) {
 					</div>
 				}
 			} else {
-				<button type="button" class="btn" @click="park()" title="تعليق هذا النداء والبدء بآخر (Ctrl+P)">@IconPause() تعليق</button>
 				<button type="button" class="btn" @click="clearForm()">@IconX() مسح</button>
 			}
-			<button type="submit" class="js-save btn btn-primary btn-lg min-w-[11rem]" title="حفظ (Ctrl+Enter أو Ctrl+S)">
+			<button type="submit" class="js-save btn btn-primary btn-lg min-w-[11rem]">
 				@IconCheck()
 				if vm.IsNew() {
 					حفظ النداء
 				} else {
 					حفظ التعديلات
 				}
-				<span class="kbd">Ctrl+↵</span>
 			</button>
 		</div>
 	</div>
@@ -355,8 +363,6 @@ templ contextColumn(vm FormVM) {
 				<span class="flex items-center gap-1"><span class="size-2.5 rounded-full bg-ok"></span>تم الوصول</span>
 			</p>
 			<p class="mt-1.5 text-ink-3">اضغط على الجهة للانتقال للحالة التالية، والزر الأيمن للرجوع.</p>
-			<p class="ctx-k mb-1 mt-3">اختصارات (اضغط Alt لإظهارها)</p>
-			<p class="leading-relaxed text-ink-3">F2–F8 نوع النداء · Enter ينقلك للخانة التالية · Ctrl+Enter حفظ · Alt+N نداء جديد · Alt+1..3 المشعر · Alt+4..7 الخطورة · Ctrl+P تعليق · / بحث</p>
 		</div>
 	</aside>
 }
@@ -381,7 +387,7 @@ templ Picker(kind, model, placeholder string) {
 
 templ pickerBody() {
 	<div class="relative" @click.outside="close()" @keydown.escape.stop="close()">
-		<div class="field flex cursor-text items-center gap-2" @click="focus()">
+		<div class="field flex cursor-text items-center gap-2" @click="focus(); openList()">
 			<template x-if="value && !open">
 				<span class="flex min-w-0 flex-1 items-center gap-2.5">
 					<span class="plate" :class="plateFor(value)" x-text="value"></span>
@@ -393,7 +399,6 @@ templ pickerBody() {
 				class="h-full min-w-0 flex-1 bg-transparent outline-hidden"
 				:class="value && !open ? 'w-0 flex-none opacity-0' : ''"
 				x-model="q"
-				@focus="openList()"
 				@input="openList(); hi = 0"
 				@keydown.arrow-down.prevent="move(1)"
 				@keydown.arrow-up.prevent="move(-1)"

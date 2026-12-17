@@ -1,5 +1,5 @@
 // Tetra client: Alpine stores + components. Data always goes through htmx;
-// Alpine only keeps local UI state (form edits, park slots, clock).
+// Alpine only keeps local UI state (form edits, draft, clock).
 (() => {
   "use strict";
 
@@ -49,32 +49,16 @@
 
     A.store("toasts", {
       items: [], seq: 0,
-      push(msg, level = "info", ms = 4500) {
+      // Long enough to read; errors stay until closed.
+      push(msg, level = "info", ms = 10000) {
         const id = ++this.seq;
         this.items.push({ id, msg, level });
-        setTimeout(() => this.dismiss(id), ms);
+        if (level !== "error") setTimeout(() => this.dismiss(id), ms);
       },
       dismiss(id) { this.items = this.items.filter((t) => t.id !== id); },
     });
 
     A.store("form", { id: 0, type: "incident" }); // which call is open (highlights the rail row)
-
-    A.store("park", {
-      slots: store.get("tetra.park") || [null, null],
-      label(s) { return [s.callerCode, (s.requested || [])[0]].filter(Boolean).join(" ← ") || s.caseCode || "نداء معلّق"; },
-      save() { store.set("tetra.park", this.slots); },
-      put(state) {
-        const i = this.slots.findIndex((s) => !s);
-        if (i < 0) { A.store("toasts").push("خانتا التعليق ممتلئتان. استكمل أحد النداءات المعلّقة أولاً.", "warn"); return false; }
-        this.slots[i] = state; this.save(); return true;
-      },
-      restore(i) {
-        const s = this.slots[i];
-        if (!s) return;
-        this.slots[i] = null; this.save();
-        window.dispatchEvent(new CustomEvent("restore-call", { detail: s }));
-      },
-    });
 
     A.store("card", {
       img: "", lat: "", lng: "",
@@ -176,16 +160,10 @@
           if (d && this.isBlank() && (d.caseCode || d.callerCode || (d.newNotes || []).length)) this.draftOffer = true;
           this._timer = setInterval(() => this.saveDraft(), 4000);
         }
-        this._onRestore = (e) => this.load(e.detail);
-        this._onActing = (e) => { if (!this.s.id) this.s.officerId = e.detail.id; };
-        window.addEventListener("restore-call", this._onRestore);
-        window.addEventListener("acting-changed", this._onActing);
         if (!this.s.id) this.$nextTick(() => setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) this.focusFlow("caller"); }, 60));
       },
       destroy() {
         clearInterval(this._timer);
-        window.removeEventListener("restore-call", this._onRestore);
-        window.removeEventListener("acting-changed", this._onActing);
       },
       normalize() {
         const s = this.s;
@@ -407,7 +385,7 @@
         return JSON.stringify({ ...this.s, requested: req, responses: resp, events: [] });
       },
 
-      // ── park / draft ──
+      // ── draft (kept locally, offered back on the next new call) ──
       isBlank() {
         return !this.s.id && !this.s.callerCode && !this.s.caseCode && !this.s.newNotes.length && !this.s.requested.filter(Boolean).length;
       },
@@ -417,25 +395,6 @@
                  callerCode: "", requested: [""], responses: ["pending"], caseCode: "", level: "", location: this.s.location || "منى", site: "",
                  lat: null, lng: null, notes: "", status: (A.store("dir").types.find((x) => x.c === this.s.type) || {}).def || "مفتوح",
                  malikRef: "", stations: [], startedAt: Math.floor(Date.now() / 1000), events: [], newNotes: [], noteEdits: [] };
-      },
-      load(state) {
-        if (this.s.id) {
-          htmx.ajax("GET", "/calls/new", { target: "#call-form", swap: "outerHTML" }).then(() =>
-            window.dispatchEvent(new CustomEvent("restore-call", { detail: state })));
-          return;
-        }
-        if (!this.isBlank() && !A.store("park").put(JSON.parse(JSON.stringify(this.s)))) return;
-        this.s = { ...this.blank(), ...state };
-        this.normalize();
-        this.draftOffer = false;
-      },
-      park() {
-        if (this.s.id) return;
-        if (this.isBlank()) { A.store("toasts").push("لا يوجد شيء لتعليقه.", "info"); return; }
-        if (A.store("park").put(JSON.parse(JSON.stringify(this.s)))) {
-          this.s = this.blank(); store.del("tetra.draft");
-          A.store("toasts").push("تم تعليق النداء. اضغط عليه في الأعلى لاستكماله.", "ok");
-        }
       },
       clearForm() {
         if (!this.isBlank() && !confirm("مسح كل ما كُتب في هذا النداء؟")) return;

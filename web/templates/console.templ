@@ -24,14 +24,12 @@ templ rail(vm ConsoleVM) {
 				type="button"
 				id="new-call"
 				class="btn btn-gold w-full"
-				title="نداء جديد (Alt+N)"
 				hx-get="/calls/new"
 				hx-target="#call-form"
 				hx-swap="outerHTML"
 			>
 				<span class="grid size-5 place-items-center rounded-full bg-gold text-white">@IconPlus()</span>
 				نداء جديد
-				<span class="kbd">Alt+N</span>
 			</button>
 			<div class="grid grid-cols-3 gap-0.5 rounded-lg bg-surface-3 p-0.5" role="tablist">
 				@railTab("open", "مفتوحة", "count-open")
@@ -47,7 +45,7 @@ templ rail(vm ConsoleVM) {
 						name="q"
 						id="rail-search"
 						class="h-full min-w-0 flex-1 bg-transparent outline-hidden"
-						placeholder="بحث  ( / )"
+						placeholder="بحث"
 						hx-get="/calls"
 						hx-trigger="input changed delay:300ms, search"
 						hx-target="#call-list"
@@ -217,7 +215,7 @@ func unitLabel(key string) string {
 
 templ UnitBoard(entries []UnitEntry, counts map[string]int64) {
 	if len(entries) == 0 {
-		@EmptyState("لا توجد حالات وحدات", "سجّل نداء من نوع «حالة وحدة» (F3) عند دخول أو خروج أو توقف أي رمز.")
+		@EmptyState("لا توجد حالات وحدات", "سجّل نداء من نوع «حالة وحدة» عند دخول أو خروج أو توقف أي رمز.")
 	} else {
 		<div class="p-2.5">
 			<div class="mb-2 grid grid-cols-3 gap-1.5 text-center text-[0.8rem] font-semibold">

@@ -28,7 +28,7 @@ The host needs only Docker. Go, templ, sqlc, air and Tailwind live in the dev im
 | Routes + handlers | `internal/web` |
 | UI components / pages | `web/templates/*.templ`, `web/styles/input.css`, `web/static/js/app.js` |
 
-- **الكاتب vs ضابط المحطة.** The writer is always the signed-in user and cannot be changed. The officer defaults to whoever the user is "acting for" (switcher at the top of the side list) and can be changed per call. Every create, edit, close, reopen and delete is written to the audit log.
+- **الكاتب vs ضابط المحطة.** The writer is always the signed-in user and cannot be changed. The officer is chosen per call (ضابط المحطة); the choice made on a new call is remembered for the next new calls in the session. Every create, edit, close, reopen and delete is written to the audit log.
 - **Shifts.** وردية المحطة is computed from the call time. The default is three 8-hour shifts (أ 06–14, ب 14–22, ج 22–06); boundaries can be edited under Admin → القنوات والورديات.
 - **Call duration** (مدة المكالمة) is measured from when the new-call form was opened to the first save.
 - **Call log = events.** Every save records structured events: received, status changes, party responses, station progress, code and risk changes, and operator notes. Notes can be edited only by their author. The Excel export and the print card render the events as text lines.

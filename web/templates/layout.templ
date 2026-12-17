@@ -58,8 +58,6 @@ templ Header(s auth.Session, active string) {
 					<span class="text-[0.7rem] font-bold text-gold" x-show="$store.clock.shift" x-text="'الوردية ' + $store.clock.shift"></span>
 				</span>
 			</div>
-			@actingFor(s)
-			@ParkSlots()
 			<details class="relative">
 				<summary class="strip-ctl list-none">
 					<span class="grid size-6 place-items-center rounded-full bg-gold font-sign text-xs text-white">{ initial(s.User.DisplayName) }</span>
@@ -82,35 +80,6 @@ templ Header(s auth.Session, active string) {
 	</header>
 }
 
-// actingFor: who the next call is logged for. Writer is always the signed-in user.
-templ actingFor(s auth.Session) {
-	{{ others := s.ActingFor.ID != s.User.ID }}
-	<label
-		class={ "strip-ctl gap-2 pe-1.5", templ.KV("!border-gold", others) }
-		title="الضابط الذي يُسجَّل النداء باسمه. اسمك يُسجَّل دائماً ككاتب."
-	>
-		<span class="hidden text-[0.8rem] font-medium text-strip-mute xl:inline">أعمل باسم</span>
-		<select
-			name="officer_id"
-			class="h-7 max-w-44 rounded-md bg-strip px-1.5 font-sign text-[0.88rem] font-semibold text-strip-ink focus:outline-none"
-			hx-post="/acting-for"
-			hx-trigger="change"
-			hx-swap="none"
-			@change="$dispatch('acting-changed', { id: Number($el.value) }); $el.closest('label').classList.toggle('!border-gold', Number($el.value) !== $el.dataset.self * 1)"
-			data-self={ Itoa(s.User.ID) }
-		>
-			for _, o := range Officers(ctx) {
-				<option value={ Itoa(o.ID) } selected?={ o.ID == s.ActingFor.ID }>
-					{ o.DisplayName }
-					if o.ID == s.User.ID {
-						(أنا)
-					}
-				</option>
-			}
-		</select>
-	</label>
-}
-
 templ navLink(href, label string, on bool) {
 	<a
 		href={ templ.SafeURL(href) }
@@ -119,24 +88,6 @@ templ navLink(href, label string, on bool) {
 			aria-current="page"
 		}
 	>{ label }</a>
-}
-
-templ ParkSlots() {
-	<div class="hidden items-center gap-1.5 xl:flex" role="group" aria-label="النداءات المعلّقة">
-		<template x-for="(slot, i) in $store.park.slots" :key="i">
-			<button
-				type="button"
-				class="cassette"
-				:data-full="!!slot"
-				:disabled="!slot"
-				@click="$store.park.restore(i)"
-				:title="slot ? 'اضغط لاستكمال النداء المعلّق' : 'خانة تعليق فارغة'"
-			>
-				@IconPause()
-				<span class="truncate" x-text="slot ? $store.park.label(slot) : 'تعليق فارغ'"></span>
-			</button>
-		</template>
-	</div>
 }
 
 templ Toasts() {

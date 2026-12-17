@@ -2,7 +2,6 @@
 package views
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
@@ -15,9 +14,6 @@ import (
 	"github.com/HZamzami/tetra/internal/directory"
 	"github.com/HZamzami/tetra/internal/shift"
 )
-
-// Officers lists active users for the acting-for control; set by the server.
-var Officers = func(ctx context.Context) []gen.User { return nil }
 
 // AssetVersion is appended to static URLs for cache busting (set at startup).
 var AssetVersion = "dev"
