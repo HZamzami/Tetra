@@ -18,6 +18,7 @@ import (
 	"github.com/HZamzami/tetra/internal/config"
 	"github.com/HZamzami/tetra/internal/db"
 	"github.com/HZamzami/tetra/internal/directory"
+	"github.com/HZamzami/tetra/internal/feed"
 	"github.com/HZamzami/tetra/internal/places"
 	"github.com/HZamzami/tetra/internal/realtime"
 	"github.com/HZamzami/tetra/internal/web"
@@ -34,6 +35,14 @@ func main() {
 			log.Error("enrich-legacy", "err", err)
 			os.Exit(1)
 		}
+		return
+	}
+	if len(os.Args) > 2 && os.Args[1] == "backup" {
+		if err := db.Backup(context.Background(), config.Load().DBPath, os.Args[2]); err != nil {
+			log.Error("backup", "err", err)
+			os.Exit(1)
+		}
+		log.Info("backup", "file", os.Args[2])
 		return
 	}
 	if err := run(log); err != nil {
@@ -86,6 +95,7 @@ func run(log *slog.Logger) error {
 		Log:            log,
 		Loc:            loc,
 		TrustedProxies: cfg.TrustedProxies,
+		Feed:           feed.Handler(d.R, web.FeedPath, cfg.BIPassword, cfg.CookieSecure, log),
 	}
 
 	hs := &http.Server{

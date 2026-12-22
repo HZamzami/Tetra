@@ -16,6 +16,7 @@ type Config struct {
 	TrustedProxies []netip.Prefix
 	AIProvider     string
 	AIAPIKey       string
+	BIPassword     string
 }
 
 func Load() Config {
@@ -27,6 +28,7 @@ func Load() Config {
 		CookieSecure:  env("COOKIE_SECURE", "false") == "true",
 		AIProvider:    os.Getenv("AI_PROVIDER"),
 		AIAPIKey:      os.Getenv("AI_API_KEY"),
+		BIPassword:    os.Getenv("BI_PASSWORD"),
 	}
 	for _, s := range strings.Split(env("TRUSTED_PROXIES", "127.0.0.1/32,::1/128,172.16.0.0/12"), ",") {
 		if p, err := netip.ParsePrefix(strings.TrimSpace(s)); err == nil {

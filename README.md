@@ -107,11 +107,12 @@ SQLite file: `/data/tetra.db` in production (the `app_data` volume) and `devdata
 - **Configuration:** `code_risk_levels` and `code_stations`.
 - **Audit:** `audit_log`.
 
-**Reporting views (use these in Power BI)**
+**Reporting views**
 
 | View | Contents |
 |---|---|
 | `v_calls` | One row per call, with call type, category, status, مشعر, site and coordinates. Also `minutes_to_acknowledge`, `minutes_to_in_progress` and `minutes_to_close`, `was_escalated`, `no_response_count`, station counts and risk severity. |
+| `v_call_measures` | Per call: `shift_ended_at`, `was_open_at_shift_end`, `was_closed_within_day`, `minutes_to_entry`. |
 | `v_call_events` | Every log event, with `minutes_since_call`. |
 | `v_call_parties` | Each party's response and `minutes_to_respond`. |
 | `v_call_stations` | `minutes_to_prepare` and `minutes_to_arrive`, per station. |
@@ -121,14 +122,27 @@ SQLite file: `/data/tetra.db` in production (the `app_data` volume) and `devdata
 
 A `minutes_*` column is empty when either time is unknown. Count what happened with `is_arrived`, `stations_arrived` or `status`, not with the times.
 
-**Connecting Power BI:**
-1. Install the SQLite ODBC driver (http://www.ch-werner.de/sqliteodbc/).
-2. Copy a backup (`just backup`) to the analyst PC.
-3. Create an ODBC DSN that points at the file.
-4. In Power BI: Get Data → ODBC → pick the DSN → select the `v_*` views.
-5. Relate `v_calls[call_id]` to `v_call_stations[call_id]` and `v_call_parties[call_id]`, and `v_dates[date]` to `v_calls[call_date]`.
+**Connecting Power BI or Excel** (no driver, no copied files)
 
-Read from a backup copy, never from the live file on the server.
+Set `BI_PASSWORD` in `.env.prod` (at least 24 characters, e.g. `openssl rand -hex 24`) and restart. The feed is then at `https://<tetra>/odata/`, read-only, for the user `powerbi`. It stays off while the password is empty.
+
+1. Power BI Desktop: Get Data → OData feed. Excel: Data → Get Data → From Other Sources → From OData Feed.
+2. Enter `https://<tetra>/odata/`, choose **Basic**, user `powerbi` and the password.
+3. Tick the tables you need and load. Relate `call_id`, `place_id` and `code_id` by name, and `calls[call_date]` to `dates[date]`.
+
+| Table | One row per | Built on |
+|---|---|---|
+| `calls` | call | `v_calls` and `v_call_measures` |
+| `call_stations`, `call_parties`, `call_events` | station, party, log line | the view of the same name |
+| `places`, `codes`, `dates` | place, code, calendar day | the view of the same name |
+
+- `was_closed_within_day`, `was_open_at_shift_end` and `minutes_to_entry` (call → written down) show how well the log itself is kept.
+- Phone numbers, callers' names and free text are not published.
+- Dates and times are separate columns on purpose: a combined one carries a UTC offset that Power BI's online refresh would shift.
+- Scheduled refresh in the Power BI service with a user and password needs Microsoft's on-premises data gateway, as does any server inside the Kidana network.
+- It is a standard OData v4 service (`$select`, `$filter`, `$orderby`, `$top`, `$skip`, `$count`; long lists come in pages), so other tools can read it too.
+
+The `v_*` views can also be read from a backup copy (`just backup`) with a SQLite driver, never from the live file on the server. The SQLite ODBC driver guesses the type of computed columns from the first row, so set the types of the `minutes_*` columns yourself.
 
 ## Deploy
 
@@ -157,7 +171,8 @@ qa.example.com      { import app; reverse_proxy 127.0.0.1:8083 }
 Replace `example.com` with your domain. Start each app with `just prod` in its repo.
 
 Tetra: `cp .env.example .env.prod`, set `ADMIN_PASSWORD`, then `just prod` (listens on 127.0.0.1:8082).
-`just backup` writes a consistent SQLite snapshot to `./backups`; run it nightly from cron and copy the files off the server.
+`just backup` writes a consistent SQLite snapshot to `./backups`; run it nightly from cron and copy the files off the server. It needs no internet.
+To restore: stop the app, put the snapshot in the `app_data` volume as `tetra.db` (delete `tetra.db-wal` and `tetra.db-shm`, owner 65532), and start it again.
 Keep the database on the server's local disk (the `app_data` volume). Never put it on SMB or NFS: SQLite locking is unreliable there.
 
 ## Security notes

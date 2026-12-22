@@ -74,11 +74,11 @@ tidy:
 prod:
     {{dc}} -f compose.prod.yaml up -d --build
 
-# Consistent snapshot of the production database into ./backups
+# Consistent, checked snapshot of the production database into ./backups (needs no internet)
 backup:
     mkdir -p backups
-    docker run --rm -v tetra-prod_app_data:/data:ro -v "$PWD/backups:/out:z" alpine:3 \
-        sh -c 'apk add -q sqlite && sqlite3 /data/tetra.db ".backup /out/tetra-$(date -u +%Y%m%dT%H%M%SZ).db"'
+    docker run --rm --network none --user 0 -v tetra-prod_app_data:/data -v "$PWD/backups:/out:z" tetra:latest \
+        backup "/out/tetra-$(date -u +%Y%m%dT%H%M%SZ).db"
 
 # Delete the dev stack AND its cache volumes
 nuke:

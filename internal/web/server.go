@@ -30,6 +30,9 @@ import (
 	views "github.com/HZamzami/tetra/web/templates"
 )
 
+// FeedPath is where Power BI and Excel read the reporting data.
+const FeedPath = "/odata"
+
 type Server struct {
 	DB    *db.DB
 	Dir   *directory.Directory
@@ -41,6 +44,8 @@ type Server struct {
 	Loc   *time.Location
 
 	TrustedProxies []netip.Prefix
+
+	Feed http.Handler // read-only reporting feed, under FeedPath
 
 	importMu sync.Mutex
 	imports  map[string]pendingImport
@@ -120,6 +125,8 @@ func (s *Server) Routes() http.Handler {
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 	root.Handle("GET /static/", staticH)
+	root.Handle("GET "+FeedPath, s.Feed)
+	root.Handle("GET "+FeedPath+"/", s.Feed)
 	root.Handle("/", s.Auth.SM.LoadAndSave(s.Auth.Load(app)))
 
 	var h http.Handler = root
