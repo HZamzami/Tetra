@@ -14,36 +14,46 @@ type AuditLog struct {
 }
 
 type Call struct {
-	ID              int64    `json:"id"`
-	CalledAt        string   `json:"called_at"`
-	CallTypeID      int64    `json:"call_type_id"`
-	OfficerUserID   int64    `json:"officer_user_id"`
-	WriterUserID    int64    `json:"writer_user_id"`
-	ChannelID       *int64   `json:"channel_id"`
-	CallerContactID *int64   `json:"caller_contact_id"`
-	CallerCode      string   `json:"caller_code"`
-	CodeID          *int64   `json:"code_id"`
-	Code            string   `json:"code"`
-	InitialCodeID   *int64   `json:"initial_code_id"`
-	RiskLevelID     *int64   `json:"risk_level_id"`
-	LocationID      *int64   `json:"location_id"`
-	Site            string   `json:"site"`
-	Latitude        *float64 `json:"latitude"`
-	Longitude       *float64 `json:"longitude"`
-	ShiftID         *int64   `json:"shift_id"`
-	Status          string   `json:"status"`
-	MalikRef        string   `json:"malik_ref"`
-	Notes           string   `json:"notes"`
-	StartedAt       *string  `json:"started_at"`
-	AcknowledgedAt  *string  `json:"acknowledged_at"`
-	InProgressAt    *string  `json:"in_progress_at"`
-	ClosedAt        *string  `json:"closed_at"`
-	DurationSec     *int64   `json:"duration_sec"`
-	Source          string   `json:"source"`
-	LegacyID        string   `json:"legacy_id"`
-	CreatedAt       string   `json:"created_at"`
-	UpdatedAt       string   `json:"updated_at"`
-	DeletedAt       *string  `json:"deleted_at"`
+	ID                int64    `json:"id"`
+	CalledAt          string   `json:"called_at"`
+	CallTypeID        int64    `json:"call_type_id"`
+	OfficerUserID     int64    `json:"officer_user_id"`
+	WriterUserID      int64    `json:"writer_user_id"`
+	ChannelID         *int64   `json:"channel_id"`
+	CallerContactID   *int64   `json:"caller_contact_id"`
+	CallerCode        string   `json:"caller_code"`
+	CodeID            *int64   `json:"code_id"`
+	Code              string   `json:"code"`
+	InitialCodeID     *int64   `json:"initial_code_id"`
+	RiskLevelID       *int64   `json:"risk_level_id"`
+	LocationID        *int64   `json:"location_id"`
+	Site              string   `json:"site"`
+	Latitude          *float64 `json:"latitude"`
+	Longitude         *float64 `json:"longitude"`
+	ShiftID           *int64   `json:"shift_id"`
+	Status            string   `json:"status"`
+	MalikRef          string   `json:"malik_ref"`
+	Notes             string   `json:"notes"`
+	StartedAt         *string  `json:"started_at"`
+	AcknowledgedAt    *string  `json:"acknowledged_at"`
+	InProgressAt      *string  `json:"in_progress_at"`
+	ClosedAt          *string  `json:"closed_at"`
+	DurationSec       *int64   `json:"duration_sec"`
+	Source            string   `json:"source"`
+	LegacyID          string   `json:"legacy_id"`
+	CreatedAt         string   `json:"created_at"`
+	UpdatedAt         string   `json:"updated_at"`
+	DeletedAt         *string  `json:"deleted_at"`
+	PlaceID           *int64   `json:"place_id"`
+	PlaceCode         string   `json:"place_code"`
+	Outcome           *string  `json:"outcome"`
+	DuplicateOfCallID *int64   `json:"duplicate_of_call_id"`
+}
+
+type CallAgency struct {
+	CallID      int64  `json:"call_id"`
+	ContactID   *int64 `json:"contact_id"`
+	ContactCode string `json:"contact_code"`
 }
 
 type CallEvent struct {
@@ -73,6 +83,16 @@ type CallStation struct {
 	Source     string  `json:"source"`
 	PreparedAt *string `json:"prepared_at"`
 	ArrivedAt  *string `json:"arrived_at"`
+}
+
+type CallStationUnit struct {
+	CallID      int64   `json:"call_id"`
+	StationID   int64   `json:"station_id"`
+	ContactID   *int64  `json:"contact_id"`
+	ContactCode string  `json:"contact_code"`
+	Pos         int64   `json:"pos"`
+	PreparedAt  *string `json:"prepared_at"`
+	ArrivedAt   *string `json:"arrived_at"`
 }
 
 type CallType struct {
@@ -148,6 +168,24 @@ type Location struct {
 	Code   string `json:"code"`
 	NameAr string `json:"name_ar"`
 	Sort   int64  `json:"sort"`
+}
+
+type Place struct {
+	ID           int64    `json:"id"`
+	LocationID   int64    `json:"location_id"`
+	Code         string   `json:"code"`
+	Kind         string   `json:"kind"`
+	Label        string   `json:"label"`
+	Description  string   `json:"description"`
+	ZoneAr       string   `json:"zone_ar"`
+	BlockAr      string   `json:"block_ar"`
+	IsDeveloped  *int64   `json:"is_developed"`
+	ParentCode   string   `json:"parent_code"`
+	Latitude     *float64 `json:"latitude"`
+	Longitude    *float64 `json:"longitude"`
+	CoordQuality string   `json:"coord_quality"`
+	SearchKey    string   `json:"search_key"`
+	IsActive     int64    `json:"is_active"`
 }
 
 type RiskLevel struct {

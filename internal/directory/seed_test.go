@@ -49,11 +49,25 @@ func TestEmbeddedSeedParses(t *testing.T) {
 		t.Fatalf("expected the full directory, got %d", len(cs))
 	}
 	seen := map[string]bool{}
+	by := map[string]SeedContact{}
 	for _, c := range cs {
 		if seen[c.Code] {
 			t.Errorf("duplicate code after cleaning: %q", c.Code)
 		}
 		seen[c.Code] = true
+		by[c.Code] = c
+	}
+	if k := by["كدانة 1"]; k.Name != "سمير بن عبدالله المحمادي" || k.Phone != "556666506" || k.NeedsFix != "" {
+		t.Errorf("كدانة 1 = %+v", k)
+	}
+	Classify(cs)
+	for _, c := range cs {
+		by[c.Code] = c
+	}
+	for _, a := range []string{"مديرية الدفاع المدني", "الهلال الأحمر السعودي", "الأمن العام", "أمانة العاصمة المقدسة"} {
+		if by[a].OrgType != "external" {
+			t.Errorf("%s should be an external agency, got %+v", a, by[a])
+		}
 	}
 }
 

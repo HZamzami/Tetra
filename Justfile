@@ -57,6 +57,15 @@ migrate:
 migration name:
     {{run}} goose -dir internal/db/migrations create {{name}} sql
 
+# Rebuild the place list from Maximo "List of Locations" exports copied into ./maximo/
+# (*.xls, one per مشعر) plus, optionally, the season's service requests as maximo/tickets.xlsx
+places:
+    {{run}} sh -c 't=""; [ -f maximo/tickets.xlsx ] && t="-tickets maximo/tickets.xlsx"; go run ./cmd/places -o internal/db/seed/places.tsv $t maximo/*.xls'
+
+# Fill structured fields of imported legacy calls from their notes (add --apply to write)
+enrich-legacy *args:
+    {{run}} go run ./cmd/server enrich-legacy {{args}}
+
 # Tidy Go modules
 tidy:
     {{run}} go mod tidy

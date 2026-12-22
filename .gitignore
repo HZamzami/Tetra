@@ -8,3 +8,5 @@ devdata/
 *.db-wal
 *.db-shm
 .env
+# raw Maximo exports used by `just places` (regenerate places.tsv from them)
+maximo/

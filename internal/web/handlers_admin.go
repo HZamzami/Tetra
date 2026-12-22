@@ -445,10 +445,17 @@ func (s *Server) adminImportCommit(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil
 	})
+	msg := fmt.Sprintf("تم استيراد %d نداء", n)
 	if err == nil {
+		// Read place / responders / outcome out of the old log text (fills empty fields only).
+		if rep, eerr := s.Calls.EnrichLegacy(r.Context(), true); eerr != nil {
+			s.Log.Warn("enrich imported calls", "err", eerr)
+		} else {
+			msg += fmt.Sprintf(" — استُخرج الموقع لـ %d والمستجيبون لـ %d", rep.Filled["place"], rep.Filled["stations"])
+		}
 		s.Hub.Publish(realtime.EventCalls)
 	}
-	s.back(w, r, "/admin/import", fmt.Sprintf("تم استيراد %d نداء", n), err)
+	s.back(w, r, "/admin/import", msg, err)
 }
 
 // importRow maps one legacy spreadsheet row (header names as in the old sheet).

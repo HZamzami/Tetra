@@ -8,8 +8,8 @@ import (
 )
 
 func TestExportImportRoundTrip(t *testing.T) {
-	if len(Headers) != 25 {
-		t.Fatalf("want 25 headers, got %d", len(Headers))
+	if len(Headers) != 31 || Headers[24] != "وردية المحطة" {
+		t.Fatalf("legacy 25 columns must stay first; got %d headers", len(Headers))
 	}
 	closed := "2026-06-04 15:00:00"
 	dur := int64(42)
@@ -18,6 +18,7 @@ func TestExportImportRoundTrip(t *testing.T) {
 		Channel: "قناة 1 كدانة عام", CallerCode: "سلامة 3", RequestedCode: "أمن 1 | عين 2", CaseCode: "9.1",
 		CaseDesc: "التماس كهربائي", Level: "5 متوسط", Location: "منى", Log: "سطر 1\nسطر 2",
 		Status: "مغلق", MalikRef: "123", ClosedAt: &closed, DurationSec: &dur, Shift: "ب",
+		PlaceCode: "17/404", PlaceLabel: "شاخص 17/404", PlaceZone: "منطقة ج", PlaceBlock: "مربع 80", Site: "عند البوابة", Outcome: "resolved",
 	}}
 	var buf bytes.Buffer
 	if err := Export(&buf, rows); err != nil {

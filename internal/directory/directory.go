@@ -15,9 +15,15 @@ import (
 )
 
 // Locations (المشاعر) in display order; codes are the stable keys stored in the DB.
+// Locations are the three Mashaer on the form's toggle (Alt+1/2/3); AllLocations adds
+// حمى المشاعر (Maximo site EXTERNAL), reached by picking one of its places.
 var Locations = []string{"منى", "مزدلفة", "عرفات"}
 
-var LocationCodes = map[string]string{"منى": "mina", "مزدلفة": "muzdalifa", "عرفات": "arafat"}
+const LocationExternal = "حمى المشاعر"
+
+var AllLocations = append(append([]string(nil), Locations...), LocationExternal)
+
+var LocationCodes = map[string]string{"منى": "mina", "مزدلفة": "muzdalifa", "عرفات": "arafat", LocationExternal: "external"}
 
 const (
 	NotApplicable  = "لا ينطبق"
@@ -183,6 +189,7 @@ type Directory struct {
 	mu        sync.RWMutex
 	contacts  []Contact
 	byCode    map[string]Contact
+	byFold    map[string]Contact
 	codes     []CaseCode
 	codeByKey map[string]CaseCode
 	locations []Location
@@ -241,12 +248,16 @@ func (d *Directory) Reload(ctx context.Context) error {
 
 	contacts := make([]Contact, len(cs))
 	byCode := make(map[string]Contact, len(cs))
+	byFold := make(map[string]Contact, len(cs))
 	for i, c := range cs {
 		contacts[i] = Contact{ID: c.ID, Code: c.Code, Name: c.Name, Department: c.Department, DepartmentID: c.DepartmentID,
 			StationID: c.StationID, Station: c.Station, OrgType: c.OrgType, Organization: c.Organization,
 			Phone: c.Phone, PhoneIssue: c.PhoneIssue, Active: c.IsActive == 1, Sort: c.Sort}
 		if c.IsActive == 1 {
 			byCode[c.Code] = contacts[i]
+			if _, dup := byFold[Fold(c.Code)]; !dup {
+				byFold[Fold(c.Code)] = contacts[i]
+			}
 		}
 	}
 	locName := map[int64]string{}
@@ -301,7 +312,7 @@ func (d *Directory) Reload(ctx context.Context) error {
 	}
 
 	d.mu.Lock()
-	d.contacts, d.byCode, d.codes, d.codeByKey = contacts, byCode, codes, byKey
+	d.contacts, d.byCode, d.byFold, d.codes, d.codeByKey = contacts, byCode, byFold, codes, byKey
 	d.locations, d.locByName, d.stations, d.channels, d.shifts, d.assessID, d.types = locations, locByName, stations, chs, sh, assess, types
 	d.mu.Unlock()
 	return nil
@@ -336,11 +347,42 @@ func (d *Directory) CodeByKey(typeCode, key string) (CaseCode, bool) {
 	return CaseCode{}, false
 }
 
+// Contact resolves a call-sign as typed: exact first, then ignoring alef / hamza /
+// ta marbuta spelling ("امن 2" finds "أمن 2").
 func (d *Directory) Contact(code string) (Contact, bool) {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
-	c, ok := d.byCode[CleanCode(code)]
+	if c, ok := d.byCode[CleanCode(code)]; ok {
+		return c, true
+	}
+	c, ok := d.byFold[Fold(code)]
 	return c, ok
+}
+
+// StationUnits returns the active call-signs whose home station is st (اسكان 20 … for محطة إسكان).
+func (d *Directory) StationUnits(st string) []Contact {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	var out []Contact
+	for _, c := range d.contacts {
+		if c.Active && c.Station == st && c.OrgType != "station" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// Agencies returns the external agencies (org_type external), for call_agencies.
+func (d *Directory) Agencies() []Contact {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	var out []Contact
+	for _, c := range d.contacts {
+		if c.Active && c.OrgType == "external" {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // Contacts returns active contacts (pickers); AllContacts includes inactive (admin).

@@ -333,141 +333,149 @@ func incidentLine(vm FormVM) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "</div><label class=\"field flex w-[15rem] items-center gap-1.5\" title=\"الموقع بالتفصيل: رقم المخيم أو المبنى أو الشارع\"><span class=\"text-[0.78rem] font-semibold text-ink-3\">الموقع</span> <input class=\"min-w-0 flex-1 bg-transparent outline-hidden\" placeholder=\"مخيم / مبنى / شارع\" x-model=\"s.site\" aria-label=\"الموقع\"></label></span></template><div class=\"seg\" data-flow=\"risk\" role=\"group\" aria-label=\"مستوى الخطورة (Alt+4..7)\" x-show=\"risks().length\" x-cloak><template x-for=\"r in risks()\" :key=\"r\"><button type=\"button\" class=\"seg-opt\" :class=\"riskTone(r)\" :aria-pressed=\"s.level === r\" @click=\"s.level = r; focusLine()\"><span class=\"dot\"></span><span x-text=\"r\"></span><span class=\"kbd kbd-tip\" x-text=\"'Alt+' + (risks().indexOf(r) + 4)\"></span></button></template></div><div class=\"ms-auto flex flex-wrap items-center gap-1.5\"><select id=\"f-channel\" class=\"field w-[10.5rem]\" x-model=\"s.channel\" aria-label=\"القناة\" title=\"القناة\" aria-invalid=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "</div>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = placePicker().Render(ctx, templ_7745c5c3_Buffer)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "</span></template><div class=\"seg\" data-flow=\"risk\" role=\"group\" aria-label=\"مستوى الخطورة (Alt+4..7)\" x-show=\"risks().length\" x-cloak><template x-for=\"r in risks()\" :key=\"r\"><button type=\"button\" class=\"seg-opt\" :class=\"riskTone(r)\" :aria-pressed=\"s.level === r\" @click=\"s.level = r; focusLine()\"><span class=\"dot\"></span><span x-text=\"r\"></span><span class=\"kbd kbd-tip\" x-text=\"'Alt+' + (risks().indexOf(r) + 4)\"></span></button></template></div><div class=\"ms-auto flex flex-wrap items-center gap-1.5\"><select id=\"f-channel\" class=\"field w-[10.5rem]\" x-model=\"s.channel\" aria-label=\"القناة\" title=\"القناة\" aria-invalid=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var15 string
 		templ_7745c5c3_Var15, templ_7745c5c3_Err = templruntime.NewAttributeExpression(vm.Invalid("channel")).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 128, Col: 156}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 125, Col: 156}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var15)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "\"><option value=\"\">القناة…</option> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "\"><option value=\"\">القناة…</option> ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		for _, c := range vm.Channels {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<option value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<option value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var16 string
 			templ_7745c5c3_Var16, templ_7745c5c3_Err = templruntime.NewAttributeExpression(c).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 131, Col: 23}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 128, Col: 23}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var16)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var17 string
 			templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(c)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 131, Col: 29}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 128, Col: 29}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "</option>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "</option>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "</select> <select id=\"f-officer\" class=\"field w-[9rem]\" x-model.number=\"s.officerId\" aria-label=\"ضابط المحطة\" title=\"ضابط المحطة\" aria-invalid=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "</select> <select id=\"f-officer\" class=\"field w-[9rem]\" x-model.number=\"s.officerId\" aria-label=\"ضابط المحطة\" title=\"ضابط المحطة\" aria-invalid=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var18 string
 		templ_7745c5c3_Var18, templ_7745c5c3_Err = templruntime.NewAttributeExpression(vm.Invalid("officer")).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 140, Col: 41}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 137, Col: 41}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var18)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, "\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		if vm.IsNew() {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, " name=\"officer_id\" hx-post=\"/acting-for\" hx-trigger=\"change\" hx-swap=\"none\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, " name=\"officer_id\" hx-post=\"/acting-for\" hx-trigger=\"change\" hx-swap=\"none\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, ">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, ">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		for _, o := range vm.Officers {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "<option value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "<option value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var19 string
 			templ_7745c5c3_Var19, templ_7745c5c3_Err = templruntime.NewAttributeExpression(Itoa(o.ID)).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 149, Col: 32}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 146, Col: 32}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var19)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var20 string
 			templ_7745c5c3_Var20, templ_7745c5c3_Err = templ.JoinStringErrs(o.DisplayName)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 149, Col: 50}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 146, Col: 50}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var20))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "</option>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "</option>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "</select> <label class=\"field flex w-auto items-center gap-1\" title=\"تاريخ ووقت النداء (٢٤ ساعة)\"><input class=\"num w-[5.6rem] bg-transparent text-[0.88rem] font-semibold outline-hidden\" inputmode=\"numeric\" maxlength=\"10\" placeholder=\"YYYY-MM-DD\" x-model=\"s.date\" @input=\"s.manual = true\" @blur=\"s.date = normDate(s.date)\" aria-label=\"التاريخ\" aria-invalid=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "</select> <label class=\"field flex w-auto items-center gap-1\" title=\"تاريخ ووقت النداء (٢٤ ساعة)\"><input class=\"num w-[5.6rem] bg-transparent text-[0.88rem] font-semibold outline-hidden\" inputmode=\"numeric\" maxlength=\"10\" placeholder=\"YYYY-MM-DD\" x-model=\"s.date\" @input=\"s.manual = true\" @blur=\"s.date = normDate(s.date)\" aria-label=\"التاريخ\" aria-invalid=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var21 string
 		templ_7745c5c3_Var21, templ_7745c5c3_Err = templruntime.NewAttributeExpression(vm.Invalid("date")).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 153, Col: 291}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 150, Col: 291}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var21)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "\"> <span class=\"h-4 w-px bg-line\"></span> <input class=\"num w-[4.3rem] bg-transparent text-[0.88rem] font-semibold outline-hidden\" inputmode=\"numeric\" maxlength=\"8\" placeholder=\"HH:MM:SS\" x-model=\"s.time\" @input=\"s.manual = true\" @blur=\"s.time = normTime(s.time)\" aria-label=\"الوقت\" aria-invalid=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "\"> <span class=\"h-4 w-px bg-line\"></span> <input class=\"num w-[4.3rem] bg-transparent text-[0.88rem] font-semibold outline-hidden\" inputmode=\"numeric\" maxlength=\"8\" placeholder=\"HH:MM:SS\" x-model=\"s.time\" @input=\"s.manual = true\" @blur=\"s.time = normTime(s.time)\" aria-label=\"الوقت\" aria-invalid=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var22 string
 		templ_7745c5c3_Var22, templ_7745c5c3_Err = templruntime.NewAttributeExpression(vm.Invalid("time")).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 155, Col: 284}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 152, Col: 284}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var22)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "\"></label> <button type=\"button\" class=\"btn btn-sm\" x-show=\"s.manual && !s.id\" x-cloak @click=\"snapNow()\" title=\"العودة للوقت الحالي\">الآن</button> <button type=\"button\" class=\"btn w-[2.125rem] px-0 2xl:hidden\" @click=\"ctxOpen = !ctxOpen\" :aria-pressed=\"ctxOpen\" title=\"تفاصيل المتصل والحالة\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "\"></label> <button type=\"button\" class=\"btn btn-sm\" x-show=\"s.manual && !s.id\" x-cloak @click=\"snapNow()\" title=\"العودة للوقت الحالي\">الآن</button> <button type=\"button\" class=\"btn w-[2.125rem] px-0 2xl:hidden\" @click=\"ctxOpen = !ctxOpen\" :aria-pressed=\"ctxOpen\" title=\"تفاصيل المتصل والحالة\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -475,17 +483,17 @@ func incidentLine(vm FormVM) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "</button></div></div><div class=\"flex flex-wrap gap-x-4 empty:hidden\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "</button></div></div><div class=\"flex flex-wrap gap-x-4 empty:hidden\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		for _, k := range []string{"channel", "officer", "date", "time", "caller", "requested", "case_code", "level"} {
+		for _, k := range []string{"channel", "officer", "date", "time", "caller", "requested", "case_code", "level", "place"} {
 			templ_7745c5c3_Err = FieldError(vm.Err(k)).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "</div></section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "</div></section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -511,7 +519,15 @@ func unitsStrip() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "<section x-show=\"s.type === 'incident'\" class=\"flex min-h-[3.5rem] items-center gap-2.5 border-b border-line bg-surface-2 px-6 py-2.5\" aria-label=\"الجهات المستجيبة\"><span class=\"shrink-0 font-sign text-[0.85rem] font-semibold text-ink-2\">الجهات</span> <span class=\"shrink-0 text-[0.8rem] text-ink-3\" x-show=\"!s.stations.length\"><span x-show=\"!s.caseCode\">تظهر بعد اختيار رمز الحالة</span> <span x-show=\"s.caseCode\" x-cloak>لا توجد جهات لهذا الرمز في هذا المشعر</span></span><div class=\"flex min-w-0 flex-1 flex-wrap items-center gap-1.5\"><template x-for=\"(st, i) in s.stations\" :key=\"st.source + st.name\"><button type=\"button\" class=\"unit\" :data-state=\"unitState(st)\" :data-peek=\"st.source !== 'main'\" @click=\"cycle(st, $el)\" @contextmenu.prevent=\"back(st, $el)\" :title=\"unitTitle(st)\"><span class=\"ring\"></span> <span x-text=\"st.name\"></span> <span class=\"-me-1 text-[0.75rem] opacity-60 hover:opacity-100\" x-show=\"st.source !== 'main'\" @click.stop=\"s.stations.splice(i, 1)\" title=\"إزالة\">✕</span></button></template></div><span class=\"num shrink-0 text-[0.78rem] text-ink-3\" x-show=\"s.stations.length\" x-text=\"unitSummary()\"></span><div class=\"relative shrink-0\" x-show=\"s.caseCode\" @click.outside=\"peekOpen = false\"><button type=\"button\" class=\"btn btn-sm\" @click=\"peekOpen = !peekOpen\" :aria-expanded=\"peekOpen\" title=\"إضافة جهات من رمز آخر عند تطور الحالة\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<section x-show=\"s.type === 'incident'\" class=\"flex min-h-[3.5rem] items-center gap-2.5 border-b border-line bg-surface-2 px-6 py-2.5\" aria-label=\"الجهات المستجيبة\"><span class=\"shrink-0 font-sign text-[0.85rem] font-semibold text-ink-2\">الجهات</span> <span class=\"shrink-0 text-[0.8rem] text-ink-3\" x-show=\"!s.stations.length\"><span x-show=\"!s.caseCode\">تظهر بعد اختيار رمز الحالة</span> <span x-show=\"s.caseCode\" x-cloak>لا توجد جهات لهذا الرمز في هذا المشعر</span></span><div class=\"flex min-w-0 flex-1 flex-wrap items-center gap-1.5\"><template x-for=\"(st, i) in s.stations\" :key=\"st.source + st.name\"><div class=\"relative\" @click.outside=\"if (unitsFor === st.name) unitsFor = ''\"><button type=\"button\" class=\"unit\" :data-state=\"unitState(st)\" :data-peek=\"st.source !== 'main'\" @click=\"tapStation(st, $el)\" @contextmenu.prevent=\"back(st, $el)\" :title=\"unitTitle(st)\" :aria-expanded=\"unitsFor === st.name\"><span class=\"ring\"></span> <span x-text=\"st.name\"></span><template x-for=\"u in (st.units || []).filter((x) => x.prepared)\" :key=\"u.code\"><span class=\"num rounded-full bg-surface px-1.5 text-[0.72rem] font-semibold text-ink-2\" x-text=\"u.code + (u.arrived ? ' ✓' : '')\"></span></template><span class=\"-me-1 text-[0.75rem] opacity-60 hover:opacity-100\" x-show=\"st.source !== 'main'\" @click.stop=\"s.stations.splice(i, 1)\" title=\"إزالة\">✕</span></button>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = unitsPopover().Render(ctx, templ_7745c5c3_Buffer)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "</div></template></div><span class=\"num shrink-0 text-[0.78rem] text-ink-3\" x-show=\"s.stations.length\" x-text=\"unitSummary()\"></span><div class=\"relative shrink-0\" x-show=\"s.caseCode\" @click.outside=\"peekOpen = false\"><button type=\"button\" class=\"btn btn-sm\" @click=\"peekOpen = !peekOpen\" :aria-expanded=\"peekOpen\" title=\"إضافة جهات من رمز آخر عند تطور الحالة\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -519,7 +535,7 @@ func unitsStrip() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, " رمز آخر</button><div x-show=\"peekOpen\" x-cloak class=\"pop animate-pop absolute end-0 top-full z-40 mt-1.5 flex w-[22rem] items-center gap-1.5 p-2\"><div class=\"min-w-0 flex-1\" x-data=\"picker('codes', 'رمز آخر…')\" x-modelable=\"value\" x-model=\"peekCode\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, " رمز آخر</button><div x-show=\"peekOpen\" x-cloak class=\"pop animate-pop absolute end-0 top-full z-40 mt-1.5 flex w-[22rem] items-center gap-1.5 p-2\"><div class=\"min-w-0 flex-1\" x-data=\"picker('codes', 'رمز آخر…')\" x-modelable=\"value\" x-model=\"peekCode\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -527,7 +543,7 @@ func unitsStrip() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "</div><button type=\"button\" class=\"btn\" :disabled=\"!peekCode\" @click=\"addPeek()\">إضافة</button></div></div></section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "</div><button type=\"button\" class=\"btn\" :disabled=\"!peekCode\" @click=\"addPeek()\">إضافة</button></div></div></section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -553,7 +569,7 @@ func transcript(vm FormVM) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "<section class=\"flex min-h-0 flex-1 flex-col bg-bg\" aria-label=\"سجل النداء\"><div class=\"flex flex-wrap items-center gap-2 px-6 pt-4\"><div class=\"seg shrink-0\" role=\"tablist\"><button type=\"button\" class=\"seg-opt\" :aria-pressed=\"logTab === 'log'\" @click=\"logTab = 'log'\">سجل النداء</button> <button type=\"button\" class=\"seg-opt\" :aria-pressed=\"logTab === 'notes'\" @click=\"logTab = 'notes'\">ملاحظات داخلية <span class=\"size-1.5 rounded-full bg-gold\" x-show=\"s.notes.trim()\"></span></button></div><div class=\"flex flex-wrap gap-1.5\" x-show=\"logTab === 'log'\" aria-label=\"إجراءات\"><button type=\"button\" class=\"chip\" x-show=\"pendingParties().length\" @click=\"ackAll()\">✓ تأكيد الاستلام</button> <button type=\"button\" class=\"chip\" x-show=\"pendingParties().length\" @click=\"noResponse()\">✕ لم يستجب</button> <button type=\"button\" class=\"chip\" x-show=\"s.type === 'incident' || s.type === 'request'\" @click=\"requestPresence()\">طلب الحضور</button></div></div><div class=\"min-h-0 flex-1 px-6 py-3\"><div class=\"panel flex h-full min-h-0 flex-col overflow-hidden\" x-show=\"logTab === 'log'\"><div class=\"tl-rail min-h-0 flex-1 overflow-y-auto py-3 scroll-thin\" x-ref=\"tl\"><template x-for=\"(l, i) in lines()\" :key=\"l.key\"><div class=\"tl group animate-slide-in\" :data-kind=\"l.kind\"><span class=\"t\" x-text=\"l.time\"></span> <span class=\"d\"></span> <span class=\"x\"><template x-if=\"editing !== l.id || !l.id\"><span><span x-text=\"l.text\"></span><span class=\"ms-2 text-[0.75rem] text-ink-3\" x-show=\"l.user\" x-text=\"'— ' + l.user\"></span></span></template><template x-if=\"editing === l.id && l.id\"><input class=\"field h-8\" x-model=\"editText\" @keydown.enter.prevent=\"saveEdit(l)\" @keydown.escape=\"editing = 0\" x-init=\"$nextTick(() => $el.focus())\"></template></span> <span class=\"flex items-center gap-1 text-[0.75rem] text-ink-3\"><span x-show=\"l.kind === 'ghost'\">عند الحفظ</span> <button type=\"button\" class=\"opacity-0 hover:text-ink group-hover:opacity-100\" x-show=\"l.editable\" @click=\"startEdit(l)\" title=\"تعديل\">✎</button> <button type=\"button\" class=\"opacity-0 hover:text-alarm group-hover:opacity-100\" x-show=\"l.editable\" @click=\"deleteLine(l)\" title=\"حذف\">✕</button></span></div></template><p class=\"px-4 py-6 text-center text-[0.88rem] text-ink-3\" x-show=\"!lines().length\">لا يوجد شيء في السجل بعد. اكتب أدناه أو استخدم الإجراءات أعلاه.</p></div><div class=\"flex items-center gap-2 border-t border-line p-2.5\"><input x-ref=\"line\" data-flow=\"line\" class=\"field flex-1\" placeholder=\"اكتب ما حدث واضغط Enter لإضافته إلى السجل…\" x-model=\"draftLine\" @keydown.enter.prevent=\"appendLine()\" aria-label=\"سطر جديد في السجل\"> <button type=\"button\" class=\"btn\" :disabled=\"!draftLine.trim()\" @click=\"appendLine()\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "<section class=\"flex min-h-0 flex-1 flex-col bg-bg\" aria-label=\"سجل النداء\"><div class=\"flex flex-wrap items-center gap-2 px-6 pt-4\"><div class=\"seg shrink-0\" role=\"tablist\"><button type=\"button\" class=\"seg-opt\" :aria-pressed=\"logTab === 'log'\" @click=\"logTab = 'log'\">سجل النداء</button> <button type=\"button\" class=\"seg-opt\" :aria-pressed=\"logTab === 'notes'\" @click=\"logTab = 'notes'\">ملاحظات داخلية <span class=\"size-1.5 rounded-full bg-gold\" x-show=\"s.notes.trim()\"></span></button></div><div class=\"flex flex-wrap gap-1.5\" x-show=\"logTab === 'log'\" aria-label=\"إجراءات\"><button type=\"button\" class=\"chip\" x-show=\"pendingParties().length\" @click=\"ackAll()\">✓ تأكيد الاستلام</button> <button type=\"button\" class=\"chip\" x-show=\"pendingParties().length\" @click=\"noResponse()\">✕ لم يستجب</button> <button type=\"button\" class=\"chip\" x-show=\"s.type === 'incident' || s.type === 'request'\" @click=\"requestPresence()\">طلب الحضور</button></div></div><div class=\"min-h-0 flex-1 px-6 py-3\"><div class=\"panel flex h-full min-h-0 flex-col overflow-hidden\" x-show=\"logTab === 'log'\"><div class=\"tl-rail min-h-0 flex-1 overflow-y-auto py-3 scroll-thin\" x-ref=\"tl\"><template x-for=\"(l, i) in lines()\" :key=\"l.key\"><div class=\"tl group animate-slide-in\" :data-kind=\"l.kind\"><span class=\"t\" x-text=\"l.time\"></span> <span class=\"d\"></span> <span class=\"x\"><template x-if=\"editing !== l.id || !l.id\"><span><span x-text=\"l.text\"></span><span class=\"ms-2 text-[0.75rem] text-ink-3\" x-show=\"l.user\" x-text=\"'— ' + l.user\"></span></span></template><template x-if=\"editing === l.id && l.id\"><input class=\"field h-8\" x-model=\"editText\" @keydown.enter.prevent=\"saveEdit(l)\" @keydown.escape=\"editing = 0\" x-init=\"$nextTick(() => $el.focus())\"></template></span> <span class=\"flex items-center gap-1 text-[0.75rem] text-ink-3\"><span x-show=\"l.kind === 'ghost'\">عند الحفظ</span> <button type=\"button\" class=\"opacity-0 hover:text-ink group-hover:opacity-100\" x-show=\"l.editable\" @click=\"startEdit(l)\" title=\"تعديل\">✎</button> <button type=\"button\" class=\"opacity-0 hover:text-alarm group-hover:opacity-100\" x-show=\"l.editable\" @click=\"deleteLine(l)\" title=\"حذف\">✕</button></span></div></template><p class=\"px-4 py-6 text-center text-[0.88rem] text-ink-3\" x-show=\"!lines().length\">لا يوجد شيء في السجل بعد. اكتب أدناه أو استخدم الإجراءات أعلاه.</p></div><div class=\"flex items-center gap-2 border-t border-line p-2.5\"><input x-ref=\"line\" data-flow=\"line\" class=\"field flex-1\" placeholder=\"اكتب ما حدث واضغط Enter لإضافته إلى السجل…\" x-model=\"draftLine\" @keydown.enter.prevent=\"appendLine()\" aria-label=\"سطر جديد في السجل\"> <button type=\"button\" class=\"btn\" :disabled=\"!draftLine.trim()\" @click=\"appendLine()\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -561,12 +577,12 @@ func transcript(vm FormVM) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, " إضافة</button></div></div><textarea x-show=\"logTab === 'notes'\" x-cloak class=\"field field-area h-full\" x-model=\"s.notes\" placeholder=\"ملاحظات داخلية للمشغّل (لا تظهر في سجل النداء)\" aria-label=\"ملاحظات داخلية\"></textarea></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, " إضافة</button></div></div><textarea x-show=\"logTab === 'notes'\" x-cloak class=\"field field-area h-full\" x-model=\"s.notes\" placeholder=\"ملاحظات داخلية للمشغّل (لا تظهر في سجل النداء)\" aria-label=\"ملاحظات داخلية\"></textarea></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		if vm.Call != nil && len(vm.Audit) > 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "<div class=\"px-6 pb-2\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 53, "<div class=\"px-6 pb-2\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -574,12 +590,12 @@ func transcript(vm FormVM) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "</div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 54, "</div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 53, "</section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "</section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -604,82 +620,82 @@ func auditTrail(vm FormVM) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 54, "<details class=\"panel px-3 py-1.5\"><summary class=\"text-[0.82rem] font-semibold text-ink-2\">سجل التعديلات (")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "<details class=\"panel px-3 py-1.5\"><summary class=\"text-[0.82rem] font-semibold text-ink-2\">سجل التعديلات (")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var26 string
 		templ_7745c5c3_Var26, templ_7745c5c3_Err = templ.JoinStringErrs(Itoa(int64(len(vm.Audit))))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 257, Col: 114}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 260, Col: 114}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var26))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, ")</summary><ol class=\"mt-1 flex max-h-40 flex-col overflow-y-auto text-[0.8rem] scroll-thin\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, ")</summary><ol class=\"mt-1 flex max-h-40 flex-col overflow-y-auto text-[0.8rem] scroll-thin\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		for _, a := range vm.Audit {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "<li class=\"grid grid-cols-[8rem_9rem_5rem_1fr] gap-3 border-t border-line py-1\"><span class=\"num text-ink-3\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "<li class=\"grid grid-cols-[8rem_9rem_5rem_1fr] gap-3 border-t border-line py-1\"><span class=\"num text-ink-3\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var27 string
 			templ_7745c5c3_Var27, templ_7745c5c3_Err = templ.JoinStringErrs(ShortTS(a.At))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 261, Col: 49}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 264, Col: 49}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var27))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "</span> <b class=\"font-semibold\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "</span> <b class=\"font-semibold\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var28 string
 			templ_7745c5c3_Var28, templ_7745c5c3_Err = templ.JoinStringErrs(a.UserName)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 262, Col: 42}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 265, Col: 42}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var28))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "</b> <span class=\"text-ink-2\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "</b> <span class=\"text-ink-2\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var29 string
 			templ_7745c5c3_Var29, templ_7745c5c3_Err = templ.JoinStringErrs(auditLabel(a.Action))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 263, Col: 52}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 266, Col: 52}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var29))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "</span> <span class=\"text-ink-2\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "</span> <span class=\"text-ink-2\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var30 string
 			templ_7745c5c3_Var30, templ_7745c5c3_Err = templ.JoinStringErrs(a.Detail)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 264, Col: 40}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 267, Col: 40}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var30))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "</span></li>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 62, "</span></li>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "</ol></details>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 63, "</ol></details>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -704,90 +720,107 @@ func statusBar(vm FormVM) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 62, "<div class=\"no-print flex shrink-0 flex-wrap items-center gap-2.5 border-t border-line bg-surface px-6 py-3\"><div class=\"switch w-[19rem]\" role=\"group\" aria-label=\"حالة البلاغ\"><button type=\"button\" class=\"tone-ok\" :aria-pressed=\"s.status === 'مفتوح'\" @click=\"s.status = 'مفتوح'\"><span class=\"size-2 rounded-full bg-current\"></span>مفتوح</button> <button type=\"button\" class=\"tone-warn\" :aria-pressed=\"s.status === 'قيد المعالجة'\" @click=\"s.status = 'قيد المعالجة'\">قيد المعالجة</button> <button type=\"button\" class=\"tone-ink\" :aria-pressed=\"s.status === 'مغلق'\" @click=\"s.status = 'مغلق'\">مغلق</button></div><label class=\"field flex w-[10rem] items-center gap-1.5\" title=\"رقم بلاغ مالك\"><span class=\"whitespace-nowrap text-[0.78rem] font-semibold text-ink-3\">بلاغ مالك</span> <input class=\"num w-full bg-transparent font-semibold outline-hidden\" inputmode=\"numeric\" placeholder=\"—\" x-model=\"s.malikRef\"></label> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "<div class=\"no-print flex shrink-0 flex-wrap items-center gap-2.5 border-t border-line bg-surface px-6 py-3\"><div class=\"switch w-[19rem]\" role=\"group\" aria-label=\"حالة البلاغ\"><button type=\"button\" class=\"tone-ok\" :aria-pressed=\"s.status === 'مفتوح'\" @click=\"s.status = 'مفتوح'\"><span class=\"size-2 rounded-full bg-current\"></span>مفتوح</button> <button type=\"button\" class=\"tone-warn\" :aria-pressed=\"s.status === 'قيد المعالجة'\" @click=\"s.status = 'قيد المعالجة'\">قيد المعالجة</button> <button type=\"button\" class=\"tone-ink\" :aria-pressed=\"s.status === 'مغلق'\" @click=\"s.status = 'مغلق'\">مغلق</button></div><label class=\"field flex w-[10rem] items-center gap-1.5\" title=\"رقم بلاغ مالك (أرقام فقط)\"><span class=\"whitespace-nowrap text-[0.78rem] font-semibold text-ink-3\">بلاغ مالك</span> <input class=\"num w-full bg-transparent font-semibold outline-hidden\" inputmode=\"numeric\" placeholder=\"—\" x-model=\"s.malikRef\" @input=\"s.malikRef = digits(s.malikRef)\" aria-invalid=\"")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var32 string
+		templ_7745c5c3_Var32, templ_7745c5c3_Err = templruntime.NewAttributeExpression(vm.Invalid("malik_ref")).Resolve(ctx)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 283, Col: 211}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var32)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 65, "\"></label>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = outcomeBar(vm).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		if !vm.IsNew() {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 63, "<span class=\"hidden text-[0.78rem] text-ink-3 xl:inline\">كتبه <b class=\"font-semibold text-ink-2\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 66, "<span class=\"hidden text-[0.78rem] text-ink-3 xl:inline\">كتبه <b class=\"font-semibold text-ink-2\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var32 string
-			templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Call.WriterName)
+			var templ_7745c5c3_Var33 string
+			templ_7745c5c3_Var33, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Call.WriterName)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 284, Col: 69}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 288, Col: 69}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var33))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "</b> ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 67, "</b> ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if vm.Call.Shift != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 65, "· الوردية ")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var33 string
-				templ_7745c5c3_Var33, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Call.Shift)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 286, Col: 38}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var33))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 66, " ")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-			}
-			if vm.Call.InitialCode != "" && vm.Call.InitialCode != vm.Call.CaseCode {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 67, "· بدأ كـ <span class=\"num\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "· الوردية ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var34 string
-				templ_7745c5c3_Var34, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Call.InitialCode)
+				templ_7745c5c3_Var34, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Call.Shift)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 289, Col: 59}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 290, Col: 38}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var34))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "</span>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 69, " ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 69, "</span>")
+			if vm.Call.InitialCode != "" && vm.Call.InitialCode != vm.Call.CaseCode {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "· بدأ كـ <span class=\"num\">")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var35 string
+				templ_7745c5c3_Var35, templ_7745c5c3_Err = templ.JoinStringErrs(vm.Call.InitialCode)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 293, Col: 59}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var35))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "</span>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 72, "</span>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "<div class=\"ms-auto flex flex-wrap items-center gap-1.5\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 73, "<div class=\"ms-auto flex flex-wrap items-center gap-1.5\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		if !vm.IsNew() {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "<a class=\"btn\" href=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "<a class=\"btn\" href=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var35 string
-			templ_7745c5c3_Var35, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(CallURL(vm.State.ID, "/card"))).ResolveURL(ctx)
+			var templ_7745c5c3_Var36 string
+			templ_7745c5c3_Var36, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(CallURL(vm.State.ID, "/card"))).ResolveURL(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 295, Col: 70}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 299, Col: 70}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var35)
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var36)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 72, "\" target=\"_blank\" rel=\"noopener\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 75, "\" target=\"_blank\" rel=\"noopener\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -795,20 +828,20 @@ func statusBar(vm FormVM) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 73, " طباعة</a> <button type=\"button\" class=\"btn\" hx-post=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, " طباعة</a> <button type=\"button\" class=\"btn\" hx-post=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var36 string
-			templ_7745c5c3_Var36, templ_7745c5c3_Err = templruntime.NewAttributeExpression(CallURL(vm.State.ID, "/duplicate")).Resolve(ctx)
+			var templ_7745c5c3_Var37 string
+			templ_7745c5c3_Var37, templ_7745c5c3_Err = templruntime.NewAttributeExpression(CallURL(vm.State.ID, "/duplicate")).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 296, Col: 82}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 300, Col: 82}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var36)
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var37)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "\" hx-target=\"#call-form\" hx-swap=\"outerHTML\" title=\"نداء جديد بنفس البيانات\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 77, "\" hx-target=\"#call-form\" hx-swap=\"outerHTML\" title=\"نداء جديد بنفس البيانات\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -816,12 +849,12 @@ func statusBar(vm FormVM) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 75, " نسخ</button> ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 78, " نسخ</button> ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if vm.CanDel {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, "<div x-data=\"{ ask: false }\" class=\"flex items-center gap-1.5\"><button type=\"button\" class=\"btn btn-danger\" x-show=\"!ask\" @click=\"ask = true\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 79, "<div x-data=\"{ ask: false }\" class=\"flex items-center gap-1.5\"><button type=\"button\" class=\"btn btn-danger\" x-show=\"!ask\" @click=\"ask = true\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -829,26 +862,26 @@ func statusBar(vm FormVM) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 77, " حذف</button> <span x-show=\"ask\" x-cloak class=\"text-[0.85rem] font-semibold text-alarm\">حذف النداء؟</span> <button type=\"button\" x-show=\"ask\" x-cloak class=\"btn btn-danger\" hx-delete=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 80, " حذف</button> <span x-show=\"ask\" x-cloak class=\"text-[0.85rem] font-semibold text-alarm\">حذف النداء؟</span> <button type=\"button\" x-show=\"ask\" x-cloak class=\"btn btn-danger\" hx-delete=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var37 string
-				templ_7745c5c3_Var37, templ_7745c5c3_Err = templruntime.NewAttributeExpression(CallURL(vm.State.ID, "")).Resolve(ctx)
+				var templ_7745c5c3_Var38 string
+				templ_7745c5c3_Var38, templ_7745c5c3_Err = templruntime.NewAttributeExpression(CallURL(vm.State.ID, "")).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 301, Col: 108}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 305, Col: 108}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var37)
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var38)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 78, "\" hx-target=\"#call-form\" hx-swap=\"outerHTML\">نعم</button> <button type=\"button\" x-show=\"ask\" x-cloak class=\"btn\" @click=\"ask = false\">إلغاء</button></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 81, "\" hx-target=\"#call-form\" hx-swap=\"outerHTML\">نعم</button> <button type=\"button\" x-show=\"ask\" x-cloak class=\"btn\" @click=\"ask = false\">إلغاء</button></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
 		} else {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 79, "<button type=\"button\" class=\"btn\" @click=\"clearForm()\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "<button type=\"button\" class=\"btn\" @click=\"clearForm()\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -856,12 +889,12 @@ func statusBar(vm FormVM) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 80, " مسح</button> ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 83, " مسح</button> ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 81, "<button type=\"submit\" class=\"js-save btn btn-primary btn-lg min-w-[11rem]\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 84, "<button type=\"submit\" class=\"js-save btn btn-primary btn-lg min-w-[11rem]\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -870,17 +903,108 @@ func statusBar(vm FormVM) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if vm.IsNew() {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "حفظ النداء")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 85, "حفظ النداء")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		} else {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 83, "حفظ التعديلات")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 86, "حفظ التعديلات")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 84, "</button></div></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 87, "</button></div></div>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		return nil
+	})
+}
+
+// placePicker: the operator types a sign / toilet / building number and picks;
+// "غير مدرج" keeps the typed text when the place is not in the list.
+func placePicker() templ.Component {
+	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
+		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
+			return templ_7745c5c3_CtxErr
+		}
+		templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
+		if !templ_7745c5c3_IsBuffer {
+			defer func() {
+				templ_7745c5c3_BufErr := templruntime.ReleaseBuffer(templ_7745c5c3_Buffer)
+				if templ_7745c5c3_Err == nil {
+					templ_7745c5c3_Err = templ_7745c5c3_BufErr
+				}
+			}()
+		}
+		ctx = templ.InitializeContext(ctx)
+		ctx = templ.ClearChildren(ctx)
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, "<div class=\"relative flex items-center gap-1.5\" @click.outside=\"placeOpen = false\"><template x-if=\"s.placeId && s.place\"><div class=\"field flex w-auto max-w-[26rem] items-center gap-2\" :title=\"s.place.desc\"><span class=\"text-[0.78rem] font-semibold text-ink-3\">الموقع</span> <b class=\"num whitespace-nowrap font-semibold\" x-text=\"s.place.label\"></b> <span class=\"truncate text-[0.8rem] text-ink-2\" x-text=\"s.place.context\"></span> <button type=\"button\" class=\"ms-1 text-ink-3 hover:text-alarm\" @click=\"clearPlace()\" aria-label=\"تغيير الموقع\" title=\"تغيير الموقع\">✕</button></div></template><template x-if=\"!s.placeId\"><label class=\"field flex w-[17rem] items-center gap-1.5\" title=\"رقم الشاخص أو الدورة أو المبنى، مثال 17/404\"><span class=\"text-[0.78rem] font-semibold text-ink-3\">الموقع</span> <input class=\"num min-w-0 flex-1 bg-transparent outline-hidden\" placeholder=\"شاخص / دورة / مبنى… 17/404\" x-model=\"placeQ\" @input.debounce.150ms=\"placeSearch()\" @focus=\"if (placeQ) placeOpen = true\" @keydown.down.prevent=\"placeMove(1)\" @keydown.up.prevent=\"placeMove(-1)\" @keydown.enter.prevent=\"placePick(placeHi)\" @keydown.escape=\"placeOpen = false\" role=\"combobox\" :aria-expanded=\"placeOpen\" aria-label=\"الموقع\"></label></template><input class=\"field w-[11rem]\" x-show=\"s.placeId || s.site\" x-model=\"s.site\" :placeholder=\"s.placeId ? 'تفاصيل (اختياري)' : 'الموقع كما ذُكر'\" aria-label=\"تفاصيل الموقع\"><div x-show=\"placeOpen\" x-cloak class=\"pop animate-pop absolute start-0 top-full z-40 mt-1.5 w-[28rem] overflow-hidden p-1\"><template x-for=\"(p, i) in placeHits\" :key=\"p.id\"><button type=\"button\" class=\"flex w-full items-baseline gap-2 rounded-[var(--radius-field)] px-2.5 py-1.5 text-start\" :class=\"i === placeHi && 'bg-surface-3'\" @mouseenter=\"placeHi = i\" @click=\"placePick(i)\"><b class=\"num shrink-0 font-semibold\" x-text=\"p.label\"></b> <span class=\"truncate text-[0.82rem] text-ink-2\" x-text=\"p.context\"></span> <span class=\"ms-auto shrink-0 text-[0.72rem] text-warn\" x-show=\"p.quality === 'suspect' || p.quality === 'missing'\">بدون إحداثيات دقيقة</span></button></template><p class=\"px-2.5 py-1.5 text-[0.82rem] text-ink-3\" x-show=\"!placeHits.length && placeQ\">لا يوجد مكان بهذا الرقم</p><button type=\"button\" class=\"w-full border-t border-line px-2.5 py-1.5 text-start text-[0.82rem] font-semibold text-ink-2 hover:bg-surface-3\" x-show=\"placeQ\" @click=\"placeUnlisted()\" :class=\"placeHi === placeHits.length && 'bg-surface-3'\">غير مدرج — استخدم «<span x-text=\"placeQ\"></span>» كما هو</button></div></div>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		return nil
+	})
+}
+
+// unitsPopover: which call-signs of a station were prepared / arrived (تحضير / وصول).
+func unitsPopover() templ.Component {
+	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
+		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
+			return templ_7745c5c3_CtxErr
+		}
+		templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
+		if !templ_7745c5c3_IsBuffer {
+			defer func() {
+				templ_7745c5c3_BufErr := templruntime.ReleaseBuffer(templ_7745c5c3_Buffer)
+				if templ_7745c5c3_Err == nil {
+					templ_7745c5c3_Err = templ_7745c5c3_BufErr
+				}
+			}()
+		}
+		ctx = templ.InitializeContext(ctx)
+		ctx = templ.ClearChildren(ctx)
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 89, "<div x-show=\"unitsFor === st.name\" x-cloak class=\"pop animate-pop absolute start-0 top-full z-40 mt-1.5 w-[17rem] p-1.5\"><p class=\"px-1.5 pb-1 text-[0.78rem] text-ink-3\">اضغط الرمز: تحضير ← وصول ← إزالة</p><input class=\"field mb-1 h-8\" placeholder=\"بحث…\" x-model=\"unitQ\" x-show=\"stationUnits(st.name).length > 8\"><div class=\"flex max-h-64 flex-col overflow-y-auto scroll-thin\"><template x-for=\"c in stationUnits(st.name)\" :key=\"c\"><button type=\"button\" class=\"flex items-center gap-2 rounded-[var(--radius-field)] px-2 py-1 text-start hover:bg-surface-3\" @click=\"cycleUnit(st, c)\" @contextmenu.prevent=\"backUnit(st, c)\"><span class=\"size-2.5 shrink-0 rounded-full border-2\" :class=\"{ 'border-ink-3': !unitOf(st, c), 'border-warn bg-warn': unitOf(st, c) && !unitOf(st, c).arrived, 'border-ok bg-ok': unitOf(st, c) && unitOf(st, c).arrived }\"></span> <b class=\"num font-semibold\" x-text=\"c\"></b> <span class=\"truncate text-[0.8rem] text-ink-3\" x-text=\"contact(c).n\"></span></button></template></div><button type=\"button\" class=\"mt-1 w-full border-t border-line px-2 py-1 text-start text-[0.8rem] font-semibold text-ink-2 hover:bg-surface-3\" @click=\"cycle(st, $el); unitsFor = ''\">بدون تحديد — الجهة فقط</button></div>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		return nil
+	})
+}
+
+// outcomeBar: how the incident ended + external agencies involved (incidents).
+func outcomeBar(vm FormVM) templ.Component {
+	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
+		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
+			return templ_7745c5c3_CtxErr
+		}
+		templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
+		if !templ_7745c5c3_IsBuffer {
+			defer func() {
+				templ_7745c5c3_BufErr := templruntime.ReleaseBuffer(templ_7745c5c3_Buffer)
+				if templ_7745c5c3_Err == nil {
+					templ_7745c5c3_Err = templ_7745c5c3_BufErr
+				}
+			}()
+		}
+		ctx = templ.InitializeContext(ctx)
+		ctx = templ.ClearChildren(ctx)
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 90, "<div class=\"flex flex-wrap items-center gap-1.5\" x-show=\"s.type === 'incident'\" x-cloak><div class=\"seg\" role=\"group\" aria-label=\"نتيجة البلاغ\" x-show=\"s.status === 'مغلق' || s.outcome\" :class=\"!s.outcome && s.status === 'مغلق' && 'ring-2 ring-alarm/40 rounded-[var(--radius-field)]'\"><template x-for=\"o in $store.dir.outcomes\" :key=\"o.c\"><button type=\"button\" class=\"seg-opt\" :aria-pressed=\"s.outcome === o.c\" @click=\"s.outcome = s.outcome === o.c ? '' : o.c\" x-text=\"o.n\"></button></template></div><label class=\"field flex w-[8.5rem] items-center gap-1\" x-show=\"s.outcome === 'duplicate'\" title=\"رقم النداء الأصلي\"><span class=\"text-[0.78rem] font-semibold text-ink-3\">مكرر لـ #</span> <input class=\"num w-full bg-transparent font-semibold outline-hidden\" inputmode=\"numeric\" x-model.number=\"s.duplicateOf\"></label><div class=\"relative\" @click.outside=\"agOpen = false\"><button type=\"button\" class=\"btn btn-sm\" @click=\"agOpen = !agOpen\" :aria-expanded=\"agOpen\" title=\"الجهات الخارجية الحاضرة\">جهات خارجية <span class=\"num rounded-full bg-ink px-1.5 text-[0.72rem] text-white\" x-show=\"s.agencies.length\" x-text=\"s.agencies.length\"></span></button><div x-show=\"agOpen\" x-cloak class=\"pop animate-pop absolute bottom-full start-0 z-40 mb-1.5 flex w-[20rem] flex-col p-1.5\"><template x-for=\"a in $store.dir.agencies\" :key=\"a\"><label class=\"flex items-center gap-2 rounded-[var(--radius-field)] px-2 py-1 text-[0.85rem] hover:bg-surface-3\"><input type=\"checkbox\" :value=\"a\" x-model=\"s.agencies\"> <span x-text=\"a\"></span></label></template></div></div>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = FieldError(vm.Err("outcome")).Render(ctx, templ_7745c5c3_Buffer)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = FieldError(vm.Err("malik_ref")).Render(ctx, templ_7745c5c3_Buffer)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 91, "</div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -906,7 +1030,7 @@ func contextColumn(vm FormVM) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 85, "<aside class=\"no-print hidden w-[19rem] shrink-0 flex-col gap-2 overflow-y-auto border-s border-line bg-surface-2 p-3 scroll-thin 2xl:flex\" :class=\"ctxOpen ? '!flex absolute inset-y-0 end-0 z-30 shadow-2xl animate-pop' : ''\" aria-label=\"تفاصيل\"><div class=\"flex items-center justify-between 2xl:hidden\"><b class=\"font-sign text-[0.9rem]\">التفاصيل</b> <button type=\"button\" class=\"btn btn-sm btn-ghost\" @click=\"ctxOpen = false\" aria-label=\"إغلاق\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 92, "<aside class=\"no-print hidden w-[19rem] shrink-0 flex-col gap-2 overflow-y-auto border-s border-line bg-surface-2 p-3 scroll-thin 2xl:flex\" :class=\"ctxOpen ? '!flex absolute inset-y-0 end-0 z-30 shadow-2xl animate-pop' : ''\" aria-label=\"تفاصيل\"><div class=\"flex items-center justify-between 2xl:hidden\"><b class=\"font-sign text-[0.9rem]\">التفاصيل</b> <button type=\"button\" class=\"btn btn-sm btn-ghost\" @click=\"ctxOpen = false\" aria-label=\"إغلاق\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -914,7 +1038,7 @@ func contextColumn(vm FormVM) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 86, "</button></div><div class=\"ctx-card\" x-show=\"s.callerCode\"><p class=\"ctx-k\">المتصل</p>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 93, "</button></div><div class=\"ctx-card\" x-show=\"s.placeId && s.place\" x-cloak><p class=\"ctx-k\">الموقع</p><p class=\"mt-1 flex items-baseline gap-2\"><b class=\"num font-sign text-lg font-bold\" x-text=\"s.place && s.place.label\"></b></p><p class=\"text-[0.85rem] font-semibold\" x-text=\"s.place && s.place.context\"></p><p class=\"mt-1 text-[0.78rem] text-ink-3\" x-text=\"s.place && s.place.desc\"></p><p class=\"mt-1.5 flex items-center gap-2 text-[0.78rem]\"><span class=\"size-2 rounded-full\" :class=\"{ 'bg-ok': s.place && s.place.quality === 'ok', 'bg-warn': s.place && s.place.quality === 'derived', 'bg-alarm': s.place && (s.place.quality === 'suspect' || s.place.quality === 'missing') }\"></span> <span class=\"text-ink-2\" x-text=\"qualityLabel(s.place && s.place.quality)\"></span> <a class=\"ms-auto font-semibold text-mina hover:underline\" x-show=\"s.place && s.place.lat\" :href=\"s.place && ('https://www.google.com/maps?q=' + s.place.lat + ',' + s.place.lng)\" target=\"_blank\" rel=\"noopener\">الخريطة</a></p></div><div class=\"ctx-card\" x-show=\"s.callerCode\"><p class=\"ctx-k\">المتصل</p>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -922,7 +1046,7 @@ func contextColumn(vm FormVM) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 87, "</div><template x-for=\"r in reqList()\" :key=\"r\"><div class=\"ctx-card\"><p class=\"ctx-k\">المطلوب</p><div class=\"mt-1.5 flex items-center gap-2\"><span class=\"plate\" :class=\"plateFor(r)\" x-text=\"r\"></span> <span class=\"min-w-0 flex-1 truncate font-semibold\" x-text=\"contact(r).n || 'غير موجود في الدليل'\"></span></div><p class=\"mt-1 truncate text-[0.78rem] text-ink-3\" x-text=\"contact(r).d\"></p><button type=\"button\" class=\"num mt-1 text-[0.85rem] font-semibold text-mina hover:underline\" x-show=\"contact(r).p\" @click=\"copyPhone(contact(r).p)\" x-text=\"contact(r).p\" title=\"نسخ الرقم\"></button></div></template><div class=\"ctx-card\" x-show=\"code && code.txt\"><p class=\"ctx-k\">نص التعميم</p><p class=\"mt-1 whitespace-pre-line text-[0.85rem] leading-relaxed\" x-text=\"code ? code.txt : ''\"></p></div><div class=\"ctx-card\" x-show=\"code\"><p class=\"ctx-k\" x-text=\"code ? (typeName(code.t) + (code.cat ? ' · ' + code.cat : '')) : ''\"></p><p class=\"mt-1 flex items-baseline gap-2\"><span class=\"num font-sign text-xl font-bold\" x-text=\"s.caseCode\"></span><span class=\"text-[0.88rem] font-semibold\" x-text=\"code ? code.d : ''\"></span></p></div><div class=\"ctx-card\" x-show=\"s.callerCode || s.caseCode\"><p class=\"ctx-k mb-1\">نداءات مفتوحة مشابهة</p><div x-ref=\"dups\" class=\"-mx-3 max-h-80 overflow-y-auto text-[0.9rem]\" x-effect=\"loadDups()\"></div></div><div class=\"ctx-card mt-auto text-[0.78rem] text-ink-2\"><p class=\"ctx-k mb-1.5\">حالة الجهات</p><p class=\"flex flex-wrap gap-x-3 gap-y-1\"><span class=\"flex items-center gap-1\"><span class=\"size-2.5 rounded-full border-2 border-ink-3\"></span>مطلوب</span> <span class=\"flex items-center gap-1\"><span class=\"size-2.5 rounded-full border-2 border-warn bg-[linear-gradient(90deg,var(--warn)_50%,transparent_50%)]\"></span>تم التحضير</span> <span class=\"flex items-center gap-1\"><span class=\"size-2.5 rounded-full bg-ok\"></span>تم الوصول</span></p><p class=\"mt-1.5 text-ink-3\">اضغط على الجهة للانتقال للحالة التالية، والزر الأيمن للرجوع.</p></div></aside>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 94, "</div><template x-for=\"r in reqList()\" :key=\"r\"><div class=\"ctx-card\"><p class=\"ctx-k\">المطلوب</p><div class=\"mt-1.5 flex items-center gap-2\"><span class=\"plate\" :class=\"plateFor(r)\" x-text=\"r\"></span> <span class=\"min-w-0 flex-1 truncate font-semibold\" x-text=\"contact(r).n || 'غير موجود في الدليل'\"></span></div><p class=\"mt-1 truncate text-[0.78rem] text-ink-3\" x-text=\"contact(r).d\"></p><button type=\"button\" class=\"num mt-1 text-[0.85rem] font-semibold text-mina hover:underline\" x-show=\"contact(r).p\" @click=\"copyPhone(contact(r).p)\" x-text=\"contact(r).p\" title=\"نسخ الرقم\"></button></div></template><div class=\"ctx-card\" x-show=\"code && code.txt\"><p class=\"ctx-k\">نص التعميم</p><p class=\"mt-1 whitespace-pre-line text-[0.85rem] leading-relaxed\" x-text=\"code ? code.txt : ''\"></p></div><div class=\"ctx-card\" x-show=\"code\"><p class=\"ctx-k\" x-text=\"code ? (typeName(code.t) + (code.cat ? ' · ' + code.cat : '')) : ''\"></p><p class=\"mt-1 flex items-baseline gap-2\"><span class=\"num font-sign text-xl font-bold\" x-text=\"s.caseCode\"></span><span class=\"text-[0.88rem] font-semibold\" x-text=\"code ? code.d : ''\"></span></p></div><div class=\"ctx-card\" x-show=\"s.callerCode || s.caseCode\"><p class=\"ctx-k mb-1\">نداءات مفتوحة مشابهة</p><div x-ref=\"dups\" class=\"-mx-3 max-h-80 overflow-y-auto text-[0.9rem]\" x-effect=\"loadDups()\"></div></div><div class=\"ctx-card mt-auto text-[0.78rem] text-ink-2\"><p class=\"ctx-k mb-1.5\">حالة الجهات</p><p class=\"flex flex-wrap gap-x-3 gap-y-1\"><span class=\"flex items-center gap-1\"><span class=\"size-2.5 rounded-full border-2 border-ink-3\"></span>مطلوب</span> <span class=\"flex items-center gap-1\"><span class=\"size-2.5 rounded-full border-2 border-warn bg-[linear-gradient(90deg,var(--warn)_50%,transparent_50%)]\"></span>تم التحضير</span> <span class=\"flex items-center gap-1\"><span class=\"size-2.5 rounded-full bg-ok\"></span>تم الوصول</span></p><p class=\"mt-1.5 text-ink-3\">اضغط على الجهة للانتقال للحالة التالية، والزر الأيمن للرجوع.</p></div></aside>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -947,7 +1071,7 @@ func contactCard(model string) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, "<div x-data=\"{ get c() { return contact(s.callerCode) } }\"><div class=\"mt-1.5 flex items-center gap-2\"><span class=\"plate plate-lg\" :class=\"plateFor(s.callerCode)\" x-text=\"s.callerCode\"></span></div><p class=\"mt-1.5 font-semibold\" x-text=\"c.n || 'غير موجود في الدليل'\"></p><p class=\"truncate text-[0.78rem] text-ink-3\" x-text=\"c.d\"></p><button type=\"button\" class=\"num mt-1 text-[0.9rem] font-semibold text-mina hover:underline\" x-show=\"c.p\" @click=\"copyPhone(c.p)\" x-text=\"c.p\" title=\"نسخ الرقم\"></button></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 95, "<div x-data=\"{ get c() { return contact(s.callerCode) } }\"><div class=\"mt-1.5 flex items-center gap-2\"><span class=\"plate plate-lg\" :class=\"plateFor(s.callerCode)\" x-text=\"s.callerCode\"></span></div><p class=\"mt-1.5 font-semibold\" x-text=\"c.n || 'غير موجود في الدليل'\"></p><p class=\"truncate text-[0.78rem] text-ink-3\" x-text=\"c.d\"></p><button type=\"button\" class=\"num mt-1 text-[0.9rem] font-semibold text-mina hover:underline\" x-show=\"c.p\" @click=\"copyPhone(c.p)\" x-text=\"c.p\" title=\"نسخ الرقم\"></button></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -973,33 +1097,33 @@ func Picker(kind, model, placeholder string) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 89, "<div x-data=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 96, "<div x-data=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var41 string
-		templ_7745c5c3_Var41, templ_7745c5c3_Err = templruntime.NewAttributeExpression("picker('" + kind + "', '" + placeholder + "')").Resolve(ctx)
+		var templ_7745c5c3_Var45 string
+		templ_7745c5c3_Var45, templ_7745c5c3_Err = templruntime.NewAttributeExpression("picker('" + kind + "', '" + placeholder + "')").Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 383, Col: 62}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 495, Col: 62}
 		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var41)
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 90, "\" x-modelable=\"value\" x-model=\"")
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var45)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var42 string
-		templ_7745c5c3_Var42, templ_7745c5c3_Err = templruntime.NewAttributeExpression(model).Resolve(ctx)
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 383, Col: 100}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var42)
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 97, "\" x-modelable=\"value\" x-model=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 91, "\">")
+		var templ_7745c5c3_Var46 string
+		templ_7745c5c3_Var46, templ_7745c5c3_Err = templruntime.NewAttributeExpression(model).Resolve(ctx)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/callform.templ`, Line: 495, Col: 100}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var46)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 98, "\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1007,7 +1131,7 @@ func Picker(kind, model, placeholder string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 92, "</div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 99, "</div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1032,7 +1156,7 @@ func pickerBody() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 93, "<div class=\"relative\" @click.outside=\"close()\" @keydown.escape.stop=\"close()\"><div class=\"field flex cursor-text items-center gap-2\" @click=\"focus(); openList()\"><template x-if=\"value && !open\"><span class=\"flex min-w-0 flex-1 items-center gap-2.5\"><span class=\"plate\" :class=\"plateFor(value)\" x-text=\"value\"></span> <span class=\"tok-info max-w-[10rem] truncate text-[0.82rem] text-ink-3\" x-text=\"info(value)\"></span></span></template><input x-ref=\"q\" class=\"h-full min-w-0 flex-1 bg-transparent outline-hidden\" :class=\"value && !open ? 'w-0 flex-none opacity-0' : ''\" x-model=\"q\" @input=\"openList(); hi = 0\" @keydown.arrow-down.prevent=\"move(1)\" @keydown.arrow-up.prevent=\"move(-1)\" @keydown.enter.prevent=\"pick(hi)\" @keydown.tab=\"open && results().length && q ? pick(hi) : close()\" :placeholder=\"value ? '' : placeholder\" autocomplete=\"off\" role=\"combobox\" :aria-expanded=\"open\"> <span class=\"shrink-0 text-ink-3\" x-show=\"!value\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 100, "<div class=\"relative\" @click.outside=\"close()\" @keydown.escape.stop=\"close()\"><div class=\"field flex cursor-text items-center gap-2\" @click=\"focus(); openList()\"><template x-if=\"value && !open\"><span class=\"flex min-w-0 flex-1 items-center gap-2.5\"><span class=\"plate\" :class=\"plateFor(value)\" x-text=\"value\"></span> <span class=\"tok-info max-w-[10rem] truncate text-[0.82rem] text-ink-3\" x-text=\"info(value)\"></span></span></template><input x-ref=\"q\" class=\"h-full min-w-0 flex-1 bg-transparent outline-hidden\" :class=\"value && !open ? 'w-0 flex-none opacity-0' : ''\" x-model=\"q\" @input=\"openList(); hi = 0\" @keydown.arrow-down.prevent=\"move(1)\" @keydown.arrow-up.prevent=\"move(-1)\" @keydown.enter.prevent=\"pick(hi)\" @keydown.tab=\"open && results().length && q ? pick(hi) : close()\" :placeholder=\"value ? '' : placeholder\" autocomplete=\"off\" role=\"combobox\" :aria-expanded=\"open\"> <span class=\"shrink-0 text-ink-3\" x-show=\"!value\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1040,7 +1164,7 @@ func pickerBody() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 94, "</span> <button type=\"button\" class=\"shrink-0 text-ink-3 hover:text-ink\" x-show=\"value\" @click.stop=\"clear()\" aria-label=\"مسح\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 101, "</span> <button type=\"button\" class=\"shrink-0 text-ink-3 hover:text-ink\" x-show=\"value\" @click.stop=\"clear()\" aria-label=\"مسح\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1048,7 +1172,7 @@ func pickerBody() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 95, "</button></div><div x-show=\"open\" x-cloak class=\"pop animate-pop absolute inset-x-0 top-full z-40 mt-1 max-h-[20rem] min-w-[21rem] overflow-y-auto p-1 scroll-thin\" role=\"listbox\"><template x-for=\"(o, i) in results()\" :key=\"o.c\"><button type=\"button\" class=\"flex w-full items-center gap-2.5 rounded-[var(--radius-field)] px-2.5 py-1.5 text-start\" :class=\"i === hi ? 'bg-surface-3' : ''\" @mouseenter=\"hi = i\" @click=\"pick(i)\" role=\"option\"><template x-if=\"kind === 'contacts'\"><span class=\"flex min-w-0 flex-1 items-center gap-3\"><span class=\"plate\" :class=\"o.k\" x-text=\"o.c\"></span> <span class=\"min-w-0 flex-1\"><span class=\"block truncate font-semibold\" x-text=\"o.n || '—'\"></span> <span class=\"block truncate text-xs text-ink-3\" x-text=\"o.d\"></span></span> <span class=\"num text-sm text-ink-3\" x-text=\"o.p\"></span></span></template><template x-if=\"kind === 'codes'\"><span class=\"flex min-w-0 flex-1 items-center gap-3\"><span class=\"num min-w-12 font-sign font-bold\" x-text=\"o.c\"></span> <span class=\"min-w-0 flex-1 truncate\" x-text=\"o.d\"></span> <span class=\"text-sm text-ink-3\" x-text=\"o.t\"></span></span></template></button></template><template x-if=\"kind === 'contacts' && q && !exact()\"><button type=\"button\" class=\"flex w-full items-center gap-2 rounded-[var(--radius-field)] px-3 py-2.5 text-start text-ink-2 hover:bg-surface-3\" @click=\"useTyped()\">استخدام «<span x-text=\"q\"></span>» كما هو (غير موجود في الدليل)</button></template><p x-show=\"!results().length && kind === 'codes'\" class=\"px-3 py-4 text-ink-3\">لا يوجد رمز مطابق</p></div></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 102, "</button></div><div x-show=\"open\" x-cloak class=\"pop animate-pop absolute inset-x-0 top-full z-40 mt-1 max-h-[20rem] min-w-[21rem] overflow-y-auto p-1 scroll-thin\" role=\"listbox\"><template x-for=\"(o, i) in results()\" :key=\"o.c\"><button type=\"button\" class=\"flex w-full items-center gap-2.5 rounded-[var(--radius-field)] px-2.5 py-1.5 text-start\" :class=\"i === hi ? 'bg-surface-3' : ''\" @mouseenter=\"hi = i\" @click=\"pick(i)\" role=\"option\"><template x-if=\"kind === 'contacts'\"><span class=\"flex min-w-0 flex-1 items-center gap-3\"><span class=\"plate\" :class=\"o.k\" x-text=\"o.c\"></span> <span class=\"min-w-0 flex-1\"><span class=\"block truncate font-semibold\" x-text=\"o.n || '—'\"></span> <span class=\"block truncate text-xs text-ink-3\" x-text=\"o.d\"></span></span> <span class=\"num text-sm text-ink-3\" x-text=\"o.p\"></span></span></template><template x-if=\"kind === 'codes'\"><span class=\"flex min-w-0 flex-1 items-center gap-3\"><span class=\"num min-w-12 font-sign font-bold\" x-text=\"o.c\"></span> <span class=\"min-w-0 flex-1 truncate\" x-text=\"o.d\"></span> <span class=\"text-sm text-ink-3\" x-text=\"o.t\"></span></span></template></button></template><template x-if=\"kind === 'contacts' && q && !exact()\"><button type=\"button\" class=\"flex w-full items-center gap-2 rounded-[var(--radius-field)] px-3 py-2.5 text-start text-ink-2 hover:bg-surface-3\" @click=\"useTyped()\">استخدام «<span x-text=\"q\"></span>» كما هو (غير موجود في الدليل)</button></template><p x-show=\"!results().length && kind === 'codes'\" class=\"px-3 py-4 text-ink-3\">لا يوجد رمز مطابق</p></div></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

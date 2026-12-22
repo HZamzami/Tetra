@@ -139,6 +139,8 @@
     A.data("callForm", () => ({
       s: {}, peekOpen: false, peekCode: "", draftOffer: false, _timer: null, user: 0,
       logTab: "log", draftLine: "", ctxOpen: false, _dupTimer: null, editing: 0, editText: "",
+      unitsFor: "", unitQ: "", agOpen: false,
+      placeQ: "", placeHits: [], placeOpen: false, placeHi: 0, _placeSeq: 0,
 
       init() {
         this.s = JSON.parse(this.$el.dataset.state);
@@ -173,7 +175,43 @@
         while (s.responses.length < s.requested.length) s.responses.push("pending");
         s.events = s.events || []; s.newNotes = s.newNotes || []; s.noteEdits = s.noteEdits || [];
         s.stations = s.stations || []; s.notes = s.notes || ""; s.site = s.site || "";
+        s.stations.forEach((x) => (x.units = x.units || []));
+        s.placeId = s.placeId || 0; s.place = s.placeId ? s.place : null;
+        s.outcome = s.outcome || ""; s.duplicateOf = s.duplicateOf || 0; s.agencies = s.agencies || [];
       },
+
+      // ── place ──
+      setPlace(p) {
+        this.s.placeId = p.id; this.s.place = p;
+        if (p.location && p.location !== this.s.location) { this.s.location = p.location; this.rebuildStations(this.code); }
+        const good = p.lat && p.quality !== "suspect" && p.quality !== "missing";
+        this.s.lat = good ? p.lat : null; this.s.lng = good ? p.lng : null;
+      },
+      // Place picker (Maximo locations: شاخص 17/404, دورة 311016, مبنى …).
+      async placeSearch() {
+        const q = this.placeQ.trim();
+        if (!q) { this.placeHits = []; this.placeOpen = false; return; }
+        const seq = ++this._placeSeq;
+        try {
+          const r = await fetch("/places?q=" + encodeURIComponent(q) + "&loc=" + encodeURIComponent(this.s.location || ""), { headers: { Accept: "application/json" } });
+          if (!r.ok || seq !== this._placeSeq) return;
+          this.placeHits = await r.json(); this.placeHi = 0; this.placeOpen = true;
+        } catch { /* offline: «غير مدرج» still works */ }
+      },
+      placeMove(d) { const n = this.placeHits.length + 1; this.placeOpen = true; this.placeHi = (this.placeHi + d + n) % n; },
+      placePick(i) {
+        const p = this.placeHits[i];
+        if (!p) { if (this.placeQ.trim()) this.placeUnlisted(); return; }
+        this.setPlace(p);
+        this.placeQ = ""; this.placeHits = []; this.placeOpen = false;
+        this.$nextTick(() => this.focusFlow(this.s.caseCode ? "risk" : "code"));
+      },
+      placeUnlisted() { this.s.placeId = 0; this.s.place = null; this.s.site = this.placeQ.trim(); this.placeQ = ""; this.placeOpen = false; },
+      clearPlace() { this.s.placeId = 0; this.s.place = null; this.s.lat = null; this.s.lng = null; this.s.site = ""; },
+      qualityLabel(q) {
+        return { ok: "إحداثيات موثوقة", derived: "إحداثيات تقريبية (من المربع)", suspect: "إحداثيات مشكوك فيها", missing: "بدون إحداثيات" }[q] || "";
+      },
+      digits(v) { return (v || "").replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/\D/g, ""); },
 
       // ── call types ──
       get code() { return A.store("dir").codeMap[this.s.caseCode] || null; },
@@ -223,7 +261,7 @@
       rebuildStations(c) {
         if (this.s.type !== "incident") { this.s.stations = []; return; }
         const prev = Object.fromEntries(this.s.stations.map((x) => [x.source + x.name, x]));
-        const main = c && c.st ? (c.st[this.s.location] || []).map((n) => prev["main" + n] || { name: n, prepared: false, arrived: false, source: "main" }) : [];
+        const main = c && c.st ? (c.st[this.s.location] || []).map((n) => prev["main" + n] || { name: n, prepared: false, arrived: false, source: "main", units: [] }) : [];
         const extra = this.s.stations.filter((x) => x.source !== "main" && !main.some((m) => m.name === x.name));
         this.s.stations = [...main, ...extra];
       },
@@ -233,14 +271,14 @@
         const home = A.store("dir").homeStation || {};
         for (const r of this.s.requested.filter(Boolean)) {
           const st = home[r];
-          if (st && !this.s.stations.some((x) => x.name === st)) this.s.stations.push({ name: st, prepared: false, arrived: false, source: "party" });
+          if (st && !this.s.stations.some((x) => x.name === st)) this.s.stations.push({ name: st, prepared: false, arrived: false, source: "party", units: [] });
         }
       },
       addPeek() {
         const c = A.store("dir").codeMap[this.peekCode];
         if (!c || !c.st) return;
         for (const n of c.st[this.s.location] || []) {
-          if (!this.s.stations.some((x) => x.name === n)) this.s.stations.push({ name: n, prepared: false, arrived: false, source: "peek" });
+          if (!this.s.stations.some((x) => x.name === n)) this.s.stations.push({ name: n, prepared: false, arrived: false, source: "peek", units: [] });
         }
         this.peekCode = ""; this.peekOpen = false;
       },
@@ -256,7 +294,8 @@
       noResponse() { const i = this.pendingParties()[0]; if (i !== undefined) this.s.responses[i] = "no_response"; },
       requestPresence() {
         const r = this.reqList().join(" و ") || "…";
-        this.addNote(`طلب ${this.s.callerCode || "عمليات كدانة"} حضور ${r} في الموقع${this.s.site ? " (" + this.s.site + ")" : ""}`);
+        const where = [this.s.place && this.s.place.label, this.s.site].filter(Boolean).join(" ");
+        this.addNote(`طلب ${this.s.callerCode || "عمليات كدانة"} حضور ${r} في الموقع${where ? " (" + where + ")" : ""}`);
       },
 
       // ── keyboard flow ──
@@ -340,6 +379,48 @@
       back(st, el) { const n = this.unitState(st); if (!n) return; st.prepared = n - 1 >= 1; st.arrived = false; this.pulse(el); },
       unitSummary() { const n = this.s.stations.length, a = this.s.stations.filter((x) => x.arrived).length; return `${a}/${n} وصلت`; },
 
+      // ── which call-sign of a station (اسكان 20 of محطة إسكان) ──
+      // Units this operator picked recently come first.
+      stationUnits(name) {
+        const home = A.store("dir").homeStation || {};
+        const recent = (store.get("tetra.units") || {})[name] || [];
+        let all = Object.keys(home).filter((c) => home[c] === name && c !== name);
+        const q = fold(this.unitQ);
+        if (q) all = all.filter((c) => fold(c + " " + (this.contact(c).n || "")).includes(q));
+        const rank = (c) => { const i = recent.indexOf(c); return i < 0 ? 99 : i; };
+        return all.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, "ar", { numeric: true }));
+      },
+      tapStation(st, el) {
+        if (!this.stationUnits(st.name).length && !this.unitQ) return this.cycle(st, el);
+        this.unitQ = "";
+        this.unitsFor = this.unitsFor === st.name ? "" : st.name;
+      },
+      unitOf(st, code) { return (st.units || []).find((u) => u.code === code); },
+      syncStation(st) {
+        const us = st.units || [];
+        if (us.length) { st.prepared = us.some((u) => u.prepared); st.arrived = us.some((u) => u.arrived); }
+      },
+      cycleUnit(st, code) {
+        st.units = st.units || [];
+        const u = this.unitOf(st, code);
+        if (!u) {
+          st.units.push({ code, prepared: true, arrived: false });
+          const r = store.get("tetra.units") || {};
+          r[st.name] = [code, ...(r[st.name] || []).filter((x) => x !== code)].slice(0, 12);
+          store.set("tetra.units", r);
+        } else if (!u.arrived) u.arrived = true;
+        else st.units = st.units.filter((x) => x.code !== code);
+        this.syncStation(st);
+        if (!st.units.length) { st.prepared = false; st.arrived = false; }
+      },
+      backUnit(st, code) {
+        const u = this.unitOf(st, code);
+        if (!u) return;
+        if (u.arrived) u.arrived = false; else st.units = st.units.filter((x) => x.code !== code);
+        this.syncStation(st);
+        if (!st.units.length) { st.prepared = false; st.arrived = false; }
+      },
+
       // ── context ──
       contact(code) { return A.store("dir").contactMap[code] || {}; },
       plateFor(code) { const c = A.store("dir").contactMap[code]; return c ? c.k : "plate-unknown"; },
@@ -355,7 +436,19 @@
         this._dupTimer = setTimeout(() => {
           if (!this.$refs.dups || !this.$refs.dups.offsetParent) return;
           htmx.ajax("GET", "/calls?tab=open&q=" + encodeURIComponent(q), { target: this.$refs.dups, swap: "innerHTML" })
-            .then(() => { const own = this.$refs.dups.querySelector(`[data-id="${id}"]`); if (own) own.remove(); });
+            .then(() => {
+              const own = this.$refs.dups.querySelector(`[data-id="${id}"]`); if (own) own.remove();
+              if (this.s.type !== "incident") return;
+              // "مكرر": this call reports the same incident as that one (outcome = duplicate).
+              this.$refs.dups.querySelectorAll("[data-id]").forEach((row) => {
+                const b = document.createElement("button");
+                b.type = "button"; b.className = "btn btn-sm absolute end-3 bottom-2 z-10"; b.textContent = "مكرر";
+                b.title = "هذا البلاغ مكرر لهذا النداء";
+                b.addEventListener("click", () => { this.s.outcome = "duplicate"; this.s.duplicateOf = +row.dataset.id; });
+                const wrap = document.createElement("div"); wrap.className = "relative";
+                row.replaceWith(wrap); wrap.append(row, b); // rows are buttons: no button inside
+              });
+            });
         }, 400);
       },
 
@@ -393,6 +486,7 @@
         const ck = A.store("clock");
         return { id: 0, type: this.s.type, date: ck.date, time: ck.time, manual: false, officerId: this.s.officerId, channel: this.s.channel,
                  callerCode: "", requested: [""], responses: ["pending"], caseCode: "", level: "", location: this.s.location || "منى", site: "",
+                 placeId: 0, place: null, outcome: "", duplicateOf: 0, agencies: [],
                  lat: null, lng: null, notes: "", status: (A.store("dir").types.find((x) => x.c === this.s.type) || {}).def || "مفتوح",
                  malikRef: "", stations: [], startedAt: Math.floor(Date.now() / 1000), events: [], newNotes: [], noteEdits: [] };
       },

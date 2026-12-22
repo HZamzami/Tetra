@@ -34,6 +34,13 @@ type Call struct {
 	RiskSeverity   *int64
 	Location       string
 	Site           string
+	PlaceID        *int64
+	PlaceCode      string
+	PlaceLabel     string // شاخص 17/404
+	PlaceZone      string
+	PlaceBlock     string
+	Outcome        string // outcome code
+	DuplicateOf    *int64
 	Lat, Lng       *float64
 	Shift          string
 	Status         string // Arabic label
@@ -55,6 +62,14 @@ type StationState struct {
 	Source     string
 	PreparedAt *string
 	ArrivedAt  *string
+	Units      []UnitState
+}
+
+// UnitState is one call-sign of a station on a call.
+type UnitState struct {
+	Code       string
+	PreparedAt *string
+	ArrivedAt  *string
 }
 
 type Party struct {
@@ -67,6 +82,7 @@ type Full struct {
 	Call
 	Parties  []Party
 	Stations []StationState
+	Agencies []string
 	Events   []Event
 }
 
@@ -108,6 +124,8 @@ func fromRow(r gen.GetCallViewRow) Call {
 		Shift: r.Shift, Status: StatusLabel(r.Status), MalikRef: r.MalikRef, Notes: r.Notes,
 		AcknowledgedAt: r.AcknowledgedAt, InProgressAt: r.InProgressAt, ClosedAt: r.ClosedAt, DurationSec: r.DurationSec,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		PlaceID: r.PlaceID, PlaceCode: r.PlaceCode, PlaceLabel: r.PlaceLabel, PlaceZone: r.PlaceZone, PlaceBlock: r.PlaceBlock,
+		Outcome: r.Outcome, DuplicateOf: r.DuplicateOfCallID,
 	}
 	if len(r.CalledAt) >= 19 {
 		c.CallDate, c.CallTime = r.CalledAt[:10], r.CalledAt[11:19]

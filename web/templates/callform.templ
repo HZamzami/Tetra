@@ -113,10 +113,7 @@ templ incidentLine(vm FormVM) {
 							<button type="button" class={ "seg-opt", LocationTone(l) } data-loc={ l } :aria-pressed="s.location === $el.dataset.loc" @click="setLocation($el.dataset.loc)" title={ "Alt+" + Itoa(int64(i+1)) }><span class="dot"></span>{ l }<span class="kbd kbd-tip">{ "Alt+" + Itoa(int64(i+1)) }</span></button>
 						}
 					</div>
-					<label class="field flex w-[15rem] items-center gap-1.5" title="الموقع بالتفصيل: رقم المخيم أو المبنى أو الشارع">
-						<span class="text-[0.78rem] font-semibold text-ink-3">الموقع</span>
-						<input class="min-w-0 flex-1 bg-transparent outline-hidden" placeholder="مخيم / مبنى / شارع" x-model="s.site" aria-label="الموقع"/>
-					</label>
+					@placePicker()
 				</span>
 			</template>
 			<div class="seg" data-flow="risk" role="group" aria-label="مستوى الخطورة (Alt+4..7)" x-show="risks().length" x-cloak>
@@ -159,7 +156,7 @@ templ incidentLine(vm FormVM) {
 			</div>
 		</div>
 		<div class="flex flex-wrap gap-x-4 empty:hidden">
-			for _, k := range []string{"channel", "officer", "date", "time", "caller", "requested", "case_code", "level"} {
+			for _, k := range []string{"channel", "officer", "date", "time", "caller", "requested", "case_code", "level", "place"} {
 				@FieldError(vm.Err(k))
 			}
 		</div>
@@ -176,11 +173,17 @@ templ unitsStrip() {
 		</span>
 		<div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
 			<template x-for="(st, i) in s.stations" :key="st.source + st.name">
-				<button type="button" class="unit" :data-state="unitState(st)" :data-peek="st.source !== 'main'" @click="cycle(st, $el)" @contextmenu.prevent="back(st, $el)" :title="unitTitle(st)">
-					<span class="ring"></span>
-					<span x-text="st.name"></span>
-					<span class="-me-1 text-[0.75rem] opacity-60 hover:opacity-100" x-show="st.source !== 'main'" @click.stop="s.stations.splice(i, 1)" title="إزالة">✕</span>
-				</button>
+				<div class="relative" @click.outside="if (unitsFor === st.name) unitsFor = ''">
+					<button type="button" class="unit" :data-state="unitState(st)" :data-peek="st.source !== 'main'" @click="tapStation(st, $el)" @contextmenu.prevent="back(st, $el)" :title="unitTitle(st)" :aria-expanded="unitsFor === st.name">
+						<span class="ring"></span>
+						<span x-text="st.name"></span>
+						<template x-for="u in (st.units || []).filter((x) => x.prepared)" :key="u.code">
+							<span class="num rounded-full bg-surface px-1.5 text-[0.72rem] font-semibold text-ink-2" x-text="u.code + (u.arrived ? ' ✓' : '')"></span>
+						</template>
+						<span class="-me-1 text-[0.75rem] opacity-60 hover:opacity-100" x-show="st.source !== 'main'" @click.stop="s.stations.splice(i, 1)" title="إزالة">✕</span>
+					</button>
+					@unitsPopover()
+				</div>
 			</template>
 		</div>
 		<span class="num shrink-0 text-[0.78rem] text-ink-3" x-show="s.stations.length" x-text="unitSummary()"></span>
@@ -275,10 +278,11 @@ templ statusBar(vm FormVM) {
 			<button type="button" class="tone-warn" :aria-pressed="s.status === 'قيد المعالجة'" @click="s.status = 'قيد المعالجة'">قيد المعالجة</button>
 			<button type="button" class="tone-ink" :aria-pressed="s.status === 'مغلق'" @click="s.status = 'مغلق'">مغلق</button>
 		</div>
-		<label class="field flex w-[10rem] items-center gap-1.5" title="رقم بلاغ مالك">
+		<label class="field flex w-[10rem] items-center gap-1.5" title="رقم بلاغ مالك (أرقام فقط)">
 			<span class="whitespace-nowrap text-[0.78rem] font-semibold text-ink-3">بلاغ مالك</span>
-			<input class="num w-full bg-transparent font-semibold outline-hidden" inputmode="numeric" placeholder="—" x-model="s.malikRef"/>
+			<input class="num w-full bg-transparent font-semibold outline-hidden" inputmode="numeric" placeholder="—" x-model="s.malikRef" @input="s.malikRef = digits(s.malikRef)" aria-invalid={ vm.Invalid("malik_ref") }/>
 		</label>
+		@outcomeBar(vm)
 		if !vm.IsNew() {
 			<span class="hidden text-[0.78rem] text-ink-3 xl:inline">
 				كتبه <b class="font-semibold text-ink-2">{ vm.Call.WriterName }</b>
@@ -317,6 +321,103 @@ templ statusBar(vm FormVM) {
 	</div>
 }
 
+// placePicker: the operator types a sign / toilet / building number and picks;
+// "غير مدرج" keeps the typed text when the place is not in the list.
+templ placePicker() {
+	<div class="relative flex items-center gap-1.5" @click.outside="placeOpen = false">
+		<template x-if="s.placeId && s.place">
+			<div class="field flex w-auto max-w-[26rem] items-center gap-2" :title="s.place.desc">
+				<span class="text-[0.78rem] font-semibold text-ink-3">الموقع</span>
+				<b class="num whitespace-nowrap font-semibold" x-text="s.place.label"></b>
+				<span class="truncate text-[0.8rem] text-ink-2" x-text="s.place.context"></span>
+				<button type="button" class="ms-1 text-ink-3 hover:text-alarm" @click="clearPlace()" aria-label="تغيير الموقع" title="تغيير الموقع">✕</button>
+			</div>
+		</template>
+		<template x-if="!s.placeId">
+			<label class="field flex w-[17rem] items-center gap-1.5" title="رقم الشاخص أو الدورة أو المبنى، مثال 17/404">
+				<span class="text-[0.78rem] font-semibold text-ink-3">الموقع</span>
+				<input
+					class="num min-w-0 flex-1 bg-transparent outline-hidden"
+					placeholder="شاخص / دورة / مبنى… 17/404"
+					x-model="placeQ"
+					@input.debounce.150ms="placeSearch()"
+					@focus="if (placeQ) placeOpen = true"
+					@keydown.down.prevent="placeMove(1)"
+					@keydown.up.prevent="placeMove(-1)"
+					@keydown.enter.prevent="placePick(placeHi)"
+					@keydown.escape="placeOpen = false"
+					role="combobox"
+					:aria-expanded="placeOpen"
+					aria-label="الموقع"
+				/>
+			</label>
+		</template>
+		<input class="field w-[11rem]" x-show="s.placeId || s.site" x-model="s.site" :placeholder="s.placeId ? 'تفاصيل (اختياري)' : 'الموقع كما ذُكر'" aria-label="تفاصيل الموقع"/>
+		<div x-show="placeOpen" x-cloak class="pop animate-pop absolute start-0 top-full z-40 mt-1.5 w-[28rem] overflow-hidden p-1">
+			<template x-for="(p, i) in placeHits" :key="p.id">
+				<button type="button" class="flex w-full items-baseline gap-2 rounded-[var(--radius-field)] px-2.5 py-1.5 text-start" :class="i === placeHi && 'bg-surface-3'" @mouseenter="placeHi = i" @click="placePick(i)">
+					<b class="num shrink-0 font-semibold" x-text="p.label"></b>
+					<span class="truncate text-[0.82rem] text-ink-2" x-text="p.context"></span>
+					<span class="ms-auto shrink-0 text-[0.72rem] text-warn" x-show="p.quality === 'suspect' || p.quality === 'missing'">بدون إحداثيات دقيقة</span>
+				</button>
+			</template>
+			<p class="px-2.5 py-1.5 text-[0.82rem] text-ink-3" x-show="!placeHits.length && placeQ">لا يوجد مكان بهذا الرقم</p>
+			<button type="button" class="w-full border-t border-line px-2.5 py-1.5 text-start text-[0.82rem] font-semibold text-ink-2 hover:bg-surface-3" x-show="placeQ" @click="placeUnlisted()" :class="placeHi === placeHits.length && 'bg-surface-3'">
+				غير مدرج — استخدم «<span x-text="placeQ"></span>» كما هو
+			</button>
+		</div>
+	</div>
+}
+
+// unitsPopover: which call-signs of a station were prepared / arrived (تحضير / وصول).
+templ unitsPopover() {
+	<div x-show="unitsFor === st.name" x-cloak class="pop animate-pop absolute start-0 top-full z-40 mt-1.5 w-[17rem] p-1.5">
+		<p class="px-1.5 pb-1 text-[0.78rem] text-ink-3">اضغط الرمز: تحضير ← وصول ← إزالة</p>
+		<input class="field mb-1 h-8" placeholder="بحث…" x-model="unitQ" x-show="stationUnits(st.name).length > 8"/>
+		<div class="flex max-h-64 flex-col overflow-y-auto scroll-thin">
+			<template x-for="c in stationUnits(st.name)" :key="c">
+				<button type="button" class="flex items-center gap-2 rounded-[var(--radius-field)] px-2 py-1 text-start hover:bg-surface-3" @click="cycleUnit(st, c)" @contextmenu.prevent="backUnit(st, c)">
+					<span class="size-2.5 shrink-0 rounded-full border-2" :class="{ 'border-ink-3': !unitOf(st, c), 'border-warn bg-warn': unitOf(st, c) && !unitOf(st, c).arrived, 'border-ok bg-ok': unitOf(st, c) && unitOf(st, c).arrived }"></span>
+					<b class="num font-semibold" x-text="c"></b>
+					<span class="truncate text-[0.8rem] text-ink-3" x-text="contact(c).n"></span>
+				</button>
+			</template>
+		</div>
+		<button type="button" class="mt-1 w-full border-t border-line px-2 py-1 text-start text-[0.8rem] font-semibold text-ink-2 hover:bg-surface-3" @click="cycle(st, $el); unitsFor = ''">بدون تحديد — الجهة فقط</button>
+	</div>
+}
+
+// outcomeBar: how the incident ended + external agencies involved (incidents).
+templ outcomeBar(vm FormVM) {
+	<div class="flex flex-wrap items-center gap-1.5" x-show="s.type === 'incident'" x-cloak>
+		<div class="seg" role="group" aria-label="نتيجة البلاغ" x-show="s.status === 'مغلق' || s.outcome" :class="!s.outcome && s.status === 'مغلق' && 'ring-2 ring-alarm/40 rounded-[var(--radius-field)]'">
+			<template x-for="o in $store.dir.outcomes" :key="o.c">
+				<button type="button" class="seg-opt" :aria-pressed="s.outcome === o.c" @click="s.outcome = s.outcome === o.c ? '' : o.c" x-text="o.n"></button>
+			</template>
+		</div>
+		<label class="field flex w-[8.5rem] items-center gap-1" x-show="s.outcome === 'duplicate'" title="رقم النداء الأصلي">
+			<span class="text-[0.78rem] font-semibold text-ink-3">مكرر لـ #</span>
+			<input class="num w-full bg-transparent font-semibold outline-hidden" inputmode="numeric" x-model.number="s.duplicateOf"/>
+		</label>
+		<div class="relative" @click.outside="agOpen = false">
+			<button type="button" class="btn btn-sm" @click="agOpen = !agOpen" :aria-expanded="agOpen" title="الجهات الخارجية الحاضرة">
+				جهات خارجية
+				<span class="num rounded-full bg-ink px-1.5 text-[0.72rem] text-white" x-show="s.agencies.length" x-text="s.agencies.length"></span>
+			</button>
+			<div x-show="agOpen" x-cloak class="pop animate-pop absolute bottom-full start-0 z-40 mb-1.5 flex w-[20rem] flex-col p-1.5">
+				<template x-for="a in $store.dir.agencies" :key="a">
+					<label class="flex items-center gap-2 rounded-[var(--radius-field)] px-2 py-1 text-[0.85rem] hover:bg-surface-3">
+						<input type="checkbox" :value="a" x-model="s.agencies"/>
+						<span x-text="a"></span>
+					</label>
+				</template>
+			</div>
+		</div>
+		@FieldError(vm.Err("outcome"))
+		@FieldError(vm.Err("malik_ref"))
+	</div>
+}
+
 // contextColumn: who these people are + possible duplicates. Always on ≥1600; a drawer below.
 templ contextColumn(vm FormVM) {
 	<aside
@@ -327,6 +428,17 @@ templ contextColumn(vm FormVM) {
 		<div class="flex items-center justify-between 2xl:hidden">
 			<b class="font-sign text-[0.9rem]">التفاصيل</b>
 			<button type="button" class="btn btn-sm btn-ghost" @click="ctxOpen = false" aria-label="إغلاق">@IconX()</button>
+		</div>
+		<div class="ctx-card" x-show="s.placeId && s.place" x-cloak>
+			<p class="ctx-k">الموقع</p>
+			<p class="mt-1 flex items-baseline gap-2"><b class="num font-sign text-lg font-bold" x-text="s.place && s.place.label"></b></p>
+			<p class="text-[0.85rem] font-semibold" x-text="s.place && s.place.context"></p>
+			<p class="mt-1 text-[0.78rem] text-ink-3" x-text="s.place && s.place.desc"></p>
+			<p class="mt-1.5 flex items-center gap-2 text-[0.78rem]">
+				<span class="size-2 rounded-full" :class="{ 'bg-ok': s.place && s.place.quality === 'ok', 'bg-warn': s.place && s.place.quality === 'derived', 'bg-alarm': s.place && (s.place.quality === 'suspect' || s.place.quality === 'missing') }"></span>
+				<span class="text-ink-2" x-text="qualityLabel(s.place && s.place.quality)"></span>
+				<a class="ms-auto font-semibold text-mina hover:underline" x-show="s.place && s.place.lat" :href="s.place && ('https://www.google.com/maps?q=' + s.place.lat + ',' + s.place.lng)" target="_blank" rel="noopener">الخريطة</a>
+			</p>
 		</div>
 		<div class="ctx-card" x-show="s.callerCode">
 			<p class="ctx-k">المتصل</p>

@@ -38,7 +38,8 @@ UPDATE contacts SET is_active = 0, updated_at = ? WHERE id = ?;
 SELECT count(*) FROM locations;
 
 -- name: CreateLocation :exec
-INSERT INTO locations (code, name_ar, sort) VALUES (?, ?, ?);
+INSERT INTO locations (code, name_ar, sort) VALUES (?, ?, ?)
+ON CONFLICT (code) DO NOTHING;
 
 -- name: ListLocations :many
 SELECT * FROM locations ORDER BY sort;

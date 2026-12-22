@@ -15,6 +15,7 @@ import (
 	"github.com/HZamzami/tetra/internal/db"
 	"github.com/HZamzami/tetra/internal/db/gen"
 	"github.com/HZamzami/tetra/internal/directory"
+	"github.com/HZamzami/tetra/internal/places"
 	"github.com/HZamzami/tetra/internal/shift"
 )
 
@@ -23,6 +24,14 @@ type Station struct {
 	Prepared bool
 	Arrived  bool
 	Source   string // main | peek | party
+	Units    []Unit // which call-signs of the station (optional)
+}
+
+// Unit is one call-sign of a responding station (اسكان 20 of محطة إسكان).
+type Unit struct {
+	Code     string
+	Prepared bool
+	Arrived  bool
 }
 
 // NoteInput is a new operator note; NoteEdit changes/deletes an existing one.
@@ -39,27 +48,32 @@ type NoteEdit struct {
 
 // Input is what the operator submitted.
 type Input struct {
-	ID         int64
-	Type       string // call type code
-	Date       string
-	Time       string
-	OfficerID  int64
-	Channel    string
-	CallerCode string
-	Requested  []string
-	Responses  []string // parallel to Requested: pending | responded | no_response
-	CaseCode   string
-	Level      string
-	Location   string
-	Site       string
-	Lat, Lng   *float64
-	Notes      string // internal operator notes
-	NewNotes   []NoteInput
-	NoteEdits  []NoteEdit
-	Status     string // Arabic label
-	MalikRef   string
-	Stations   []Station
-	StartedAt  int64
+	ID          int64
+	Type        string // call type code
+	Date        string
+	Time        string
+	OfficerID   int64
+	Channel     string
+	CallerCode  string
+	Requested   []string
+	Responses   []string // parallel to Requested: pending | responded | no_response
+	CaseCode    string
+	Level       string
+	Location    string
+	PlaceID     int64  // picked from the place list (Maximo locations)
+	PlaceCode   string // set from PlaceID by Validate
+	Site        string // landmark text, or the location when it is not in the list
+	Lat, Lng    *float64
+	Notes       string // internal operator notes
+	NewNotes    []NoteInput
+	NoteEdits   []NoteEdit
+	Status      string // Arabic label
+	MalikRef    string
+	Stations    []Station
+	StartedAt   int64
+	Outcome     string   // outcome code, required when an incident is closed
+	DuplicateOf int64    // with outcome "duplicate": the earlier call
+	Agencies    []string // external agencies involved (contact codes)
 }
 
 type Actor struct {
@@ -86,14 +100,21 @@ func needsRequested(t string) bool {
 func usesLocation(t string) bool { return t == directory.TypeIncident || t == directory.TypeRequest }
 
 type Service struct {
-	db  *db.DB
-	dir *directory.Directory
-	Now func() time.Time
+	db     *db.DB
+	dir    *directory.Directory
+	places *places.Index
+	Now    func() time.Time
 }
 
-func NewService(d *db.DB, dir *directory.Directory, loc *time.Location) *Service {
-	return &Service{db: d, dir: dir, Now: func() time.Time { return time.Now().In(loc) }}
+func NewService(d *db.DB, dir *directory.Directory, ix *places.Index, loc *time.Location) *Service {
+	if ix == nil {
+		ix = &places.Index{}
+	}
+	return &Service{db: d, dir: dir, places: ix, Now: func() time.Time { return time.Now().In(loc) }}
 }
+
+// Places is the place index the service resolves picked places with.
+func (s *Service) Places() *places.Index { return s.places }
 
 func (s *Service) Validate(in *Input) FieldErrors {
 	fe := FieldErrors{}
@@ -127,12 +148,42 @@ func (s *Service) Validate(in *Input) FieldErrors {
 	if in.Status != StatusClosed && in.Status != StatusInProgress {
 		in.Status = StatusOpen
 	}
+	in.PlaceCode = ""
 	if usesLocation(in.Type) {
+		if in.PlaceID != 0 {
+			if p, ok := s.places.Get(in.PlaceID); ok {
+				in.Location, in.PlaceCode = p.Location, p.Code
+			} else {
+				in.PlaceID = 0
+			}
+		}
 		if _, ok := s.dir.LocationID(in.Location); !ok {
 			in.Location = directory.Locations[0]
 		}
 	} else {
-		in.Location, in.Site, in.Stations = "", "", nil
+		in.Location, in.Site, in.Stations, in.PlaceID = "", "", nil, 0
+	}
+	in.Stations = s.cleanStations(in.Stations)
+	in.MalikRef = directory.Fold(in.MalikRef)
+	if in.MalikRef != "" && strings.Trim(in.MalikRef, "0123456789") != "" {
+		fe["malik_ref"] = "رقم بلاغ مالك أرقام فقط"
+	}
+	if in.Type == directory.TypeIncident {
+		if in.PlaceID == 0 && in.Site == "" {
+			fe["place"] = "اختر الموقع: رقم الشاخص أو الدورة أو المبنى"
+		}
+		if OutcomeLabel(in.Outcome) == "" {
+			in.Outcome = ""
+		}
+		if in.Status == StatusClosed && in.Outcome == "" {
+			fe["outcome"] = "اختر نتيجة البلاغ قبل الإغلاق"
+		}
+		in.Agencies = s.cleanAgencies(in.Agencies)
+	} else {
+		in.Outcome, in.Agencies = "", nil
+	}
+	if in.Outcome != "duplicate" || in.DuplicateOf == in.ID {
+		in.DuplicateOf = 0
 	}
 	if in.Channel == "" || s.dir.ChannelID(in.Channel) == nil {
 		fe["channel"] = "اختر القناة"
@@ -177,6 +228,47 @@ func (s *Service) Validate(in *Input) FieldErrors {
 		return nil
 	}
 	return fe
+}
+
+// cleanStations keeps each station once and each unit once, with units
+// resolved to their directory call-sign ("امن 2" → "أمن 2").
+func (s *Service) cleanStations(in []Station) []Station {
+	var out []Station
+	seen := map[string]bool{}
+	for _, st := range in {
+		st.Name = directory.CleanText(st.Name)
+		if st.Name == "" || seen[st.Name] {
+			continue
+		}
+		seen[st.Name] = true
+		var units []Unit
+		for _, u := range st.Units {
+			c, ok := s.dir.Contact(u.Code)
+			if !ok || seen[st.Name+"|"+c.Code] {
+				continue
+			}
+			seen[st.Name+"|"+c.Code] = true
+			u.Code = c.Code
+			u.Prepared = u.Prepared || u.Arrived
+			units = append(units, u)
+			st.Prepared = st.Prepared || u.Prepared
+			st.Arrived = st.Arrived || u.Arrived
+		}
+		st.Units = units
+		out = append(out, st)
+	}
+	return out
+}
+
+// cleanAgencies keeps known external agencies, once each, in directory spelling.
+func (s *Service) cleanAgencies(in []string) []string {
+	var out []string
+	for _, a := range in {
+		if c, ok := s.dir.Contact(a); ok && c.OrgType == "external" && !contains(out, c.Code) {
+			out = append(out, c.Code)
+		}
+	}
+	return out
 }
 
 // Save validates and persists the call. Returns the call id.
@@ -253,7 +345,7 @@ func (s *Service) Save(ctx context.Context, actor Actor, in Input) (int64, error
 		case StatusClosed:
 			closedAt = &nowTS
 			if prev != nil || ct.DefaultStatus == "open" {
-				add("closed", "", "", nil)
+				add("closed", "", OutcomeLabel(in.Outcome), nil)
 			}
 		case StatusOpen:
 			closedAt = nil
@@ -298,12 +390,34 @@ func (s *Service) Save(ctx context.Context, actor Actor, in Input) (int64, error
 	}
 
 	prevSt := map[int64]StationState{}
+	prevUnit := map[string]UnitState{}
 	if prev != nil {
 		for _, st := range prev.Stations {
 			prevSt[st.StationID] = st
+			for _, u := range st.Units {
+				prevUnit[fmt.Sprint(st.StationID)+"|"+u.Code] = u
+			}
 		}
 	}
 	calledAt := in.Date + " " + in.Time
+
+	// A picked place brings its coordinates unless the operator set their own.
+	if in.Lat == nil && in.PlaceID != 0 {
+		if p, ok := s.places.Get(in.PlaceID); ok && p.Lat != nil && p.Quality != places.CoordSuspect {
+			in.Lat, in.Lng = p.Lat, p.Lng
+		}
+	}
+	var placeID, dupOf *int64
+	if in.PlaceID != 0 {
+		placeID = &in.PlaceID
+	}
+	if in.DuplicateOf != 0 {
+		dupOf = &in.DuplicateOf
+	}
+	var outcome *string
+	if in.Outcome != "" {
+		outcome = &in.Outcome
+	}
 
 	var id int64
 	err = s.db.Tx(ctx, func(q *gen.Queries) error {
@@ -324,6 +438,7 @@ func (s *Service) Save(ctx context.Context, actor Actor, in Input) (int64, error
 				MalikRef: strings.TrimSpace(in.MalikRef), Notes: strings.TrimSpace(in.Notes), StartedAt: started,
 				AcknowledgedAt: ackAt, InProgressAt: progAt, ClosedAt: closedAt, DurationSec: dur,
 				Source: "app", CreatedAt: nowTS, UpdatedAt: nowTS,
+				PlaceID: placeID, PlaceCode: in.PlaceCode, Outcome: outcome, DuplicateOfCallID: dupOf,
 			})
 			if err != nil {
 				return err
@@ -341,6 +456,7 @@ func (s *Service) Save(ctx context.Context, actor Actor, in Input) (int64, error
 				LocationID: locID, Site: in.Site, Latitude: lat, Longitude: lng, ShiftID: shiftID, Status: statusCode(in.Status),
 				MalikRef: strings.TrimSpace(in.MalikRef), Notes: strings.TrimSpace(in.Notes),
 				AcknowledgedAt: ackAt, InProgressAt: progAt, ClosedAt: closedAt, UpdatedAt: nowTS,
+				PlaceID: placeID, PlaceCode: in.PlaceCode, Outcome: outcome, DuplicateOfCallID: dupOf,
 			}); err != nil {
 				return err
 			}
@@ -360,6 +476,9 @@ func (s *Service) Save(ctx context.Context, actor Actor, in Input) (int64, error
 		if err := q.DeleteCallStations(ctx, id); err != nil {
 			return err
 		}
+		if err := q.DeleteCallStationUnits(ctx, id); err != nil {
+			return err
+		}
 		seen := map[int64]bool{}
 		for i, st := range in.Stations {
 			sid, ok := s.dir.StationID(st.Name)
@@ -375,13 +494,49 @@ func (s *Service) Save(ctx context.Context, actor Actor, in Input) (int64, error
 			prep := keepOrStamp(st.Prepared || st.Arrived, old.PreparedAt, nowTS)
 			arr := keepOrStamp(st.Arrived, old.ArrivedAt, nowTS)
 			sidCopy := sid
-			if prep != nil && old.PreparedAt == nil {
+			// Units first: "تم تحضير اسكان 20 (محطة إسكان)" says who, so the station
+			// line is only logged when no unit was named.
+			unitPrep, unitArr := false, false
+			for j, u := range st.Units {
+				ou := prevUnit[fmt.Sprint(sid)+"|"+u.Code]
+				up := keepOrStamp(u.Prepared, ou.PreparedAt, nowTS)
+				ua := keepOrStamp(u.Arrived, ou.ArrivedAt, nowTS)
+				if up != nil && ou.PreparedAt == nil {
+					events = append(events, ev{"station_prepared", u.Code, "", nowTS, &sidCopy})
+					unitPrep = true
+				}
+				if ua != nil && ou.ArrivedAt == nil {
+					events = append(events, ev{"station_arrived", u.Code, "", nowTS, &sidCopy})
+					unitArr = true
+				}
+				var cid *int64
+				if c, ok := s.dir.Contact(u.Code); ok {
+					cid = &c.ID
+				}
+				if err := q.AddCallStationUnit(ctx, gen.AddCallStationUnitParams{CallID: id, StationID: sid, ContactID: cid,
+					ContactCode: u.Code, Pos: int64(j), PreparedAt: up, ArrivedAt: ua}); err != nil {
+					return err
+				}
+			}
+			if prep != nil && old.PreparedAt == nil && !unitPrep {
 				events = append(events, ev{"station_prepared", "", "", nowTS, &sidCopy})
 			}
-			if arr != nil && old.ArrivedAt == nil {
+			if arr != nil && old.ArrivedAt == nil && !unitArr {
 				events = append(events, ev{"station_arrived", "", "", nowTS, &sidCopy})
 			}
 			if err := q.AddCallStation(ctx, gen.AddCallStationParams{CallID: id, StationID: sid, Pos: int64(i), Source: src, PreparedAt: prep, ArrivedAt: arr}); err != nil {
+				return err
+			}
+		}
+		if err := q.DeleteCallAgencies(ctx, id); err != nil {
+			return err
+		}
+		for _, a := range in.Agencies {
+			var cid *int64
+			if c, ok := s.dir.Contact(a); ok {
+				cid = &c.ID
+			}
+			if err := q.AddCallAgency(ctx, gen.AddCallAgencyParams{CallID: id, ContactID: cid, ContactCode: a}); err != nil {
 				return err
 			}
 		}
@@ -479,8 +634,19 @@ func (s *Service) Get(ctx context.Context, id int64) (Full, error) {
 	if err != nil {
 		return Full{}, err
 	}
+	us, err := s.db.Q.ListCallStationUnits(ctx, id)
+	if err != nil {
+		return Full{}, err
+	}
+	units := map[int64][]UnitState{}
+	for _, u := range us {
+		units[u.StationID] = append(units[u.StationID], UnitState{Code: u.ContactCode, PreparedAt: u.PreparedAt, ArrivedAt: u.ArrivedAt})
+	}
 	for _, x := range st {
-		f.Stations = append(f.Stations, StationState{StationID: x.StationID, Name: x.Station, Source: x.Source, PreparedAt: x.PreparedAt, ArrivedAt: x.ArrivedAt})
+		f.Stations = append(f.Stations, StationState{StationID: x.StationID, Name: x.Station, Source: x.Source, PreparedAt: x.PreparedAt, ArrivedAt: x.ArrivedAt, Units: units[x.StationID]})
+	}
+	if f.Agencies, err = s.db.Q.ListCallAgencies(ctx, id); err != nil {
+		return Full{}, err
 	}
 	evs, err := s.db.Q.ListEventsForCalls(ctx, []int64{id})
 	if err != nil {
@@ -593,6 +759,8 @@ func diffSummary(p Full, in Input, officer string) string {
 	cmp("المستوى", p.Level, in.Level)
 	cmp("المشعر", p.Location, in.Location)
 	cmp("الموقع", p.Site, in.Site)
+	cmp("الشاخص/المكان", p.PlaceCode, in.PlaceCode)
+	cmp("النتيجة", OutcomeLabel(p.Outcome), OutcomeLabel(in.Outcome))
 	cmp("حالة البلاغ", p.Status, in.Status)
 	cmp("المطلوب", p.RequestedCode, strings.Join(in.Requested, " | "))
 	cmp("الطالب", p.CallerCode, in.CallerCode)

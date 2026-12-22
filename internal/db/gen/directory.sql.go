@@ -228,6 +228,7 @@ func (q *Queries) CreateContact(ctx context.Context, arg CreateContactParams) (i
 
 const createLocation = `-- name: CreateLocation :exec
 INSERT INTO locations (code, name_ar, sort) VALUES (?, ?, ?)
+ON CONFLICT (code) DO NOTHING
 `
 
 type CreateLocationParams struct {

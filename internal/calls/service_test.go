@@ -16,6 +16,7 @@ import (
 	"github.com/HZamzami/tetra/internal/db"
 	"github.com/HZamzami/tetra/internal/db/gen"
 	"github.com/HZamzami/tetra/internal/directory"
+	"github.com/HZamzami/tetra/internal/places"
 )
 
 type env struct {
@@ -36,6 +37,14 @@ func setup(t *testing.T) *env {
 	if err := directory.Seed(ctx, d, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatal(err)
 	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	if err := places.Sync(ctx, d, log); err != nil {
+		t.Fatal(err)
+	}
+	ix := &places.Index{}
+	if err := ix.Load(ctx, d.Q); err != nil {
+		t.Fatal(err)
+	}
 	dir := directory.New(d)
 	if err := dir.Reload(ctx); err != nil {
 		t.Fatal(err)
@@ -49,7 +58,7 @@ func setup(t *testing.T) *env {
 	}
 	e := &env{d: d, writer: mk("writer", "راني جمل"), officer: mk("officer", "عماد نجدية")}
 	e.now = time.Date(2026, 6, 4, 23, 30, 0, 0, clock.Loc)
-	e.svc = calls.NewService(d, dir, clock.Loc)
+	e.svc = calls.NewService(d, dir, ix, clock.Loc)
 	e.svc.Now = func() time.Time { return e.now }
 	return e
 }
@@ -110,9 +119,13 @@ func TestIncidentLifecycle(t *testing.T) {
 			t.Errorf("missing event %s in %s", want, kinds(f))
 		}
 	}
-	// close, then reopen
+	// close (needs an outcome), then reopen
 	e.now = e.now.Add(10 * time.Minute)
 	in.Status = calls.StatusClosed
+	if _, err := e.svc.Save(ctx, e.actor(), in); !errors.As(err, new(calls.FieldErrors)) {
+		t.Fatalf("closing without outcome: want field error, got %v", err)
+	}
+	in.Outcome = "resolved"
 	if _, err := e.svc.Save(ctx, e.actor(), in); err != nil {
 		t.Fatal(err)
 	}
@@ -297,5 +310,81 @@ func TestLegacyImportMapsTypes(t *testing.T) {
 		if i == 3 && f.NoResponse != 1 {
 			t.Errorf("لم يستجب should mark the party: %+v", f.Parties)
 		}
+	}
+}
+
+func TestPlaceUnitsOutcomeAgencies(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	p, ok := e.svc.Places().Find("17/404", "منى")
+	if !ok {
+		t.Fatal("17/404 not in the place list")
+	}
+	in := base(e, directory.TypeIncident, "9.1")
+	in.CallerCode, in.Location, in.PlaceID = "مالك 2", "عرفات", p.ID // place wins over the location toggle
+	in.MalikRef, in.Level = "١٢٣٤٥", "5 متوسط"
+	in.Stations = []calls.Station{{Name: "محطة إسكان", Units: []calls.Unit{{Code: "اسكان 2", Prepared: true}, {Code: "لا يوجد 9"}}}}
+	in.Agencies = []string{"الدفاع المدني", "مديرية الدفاع المدني", "أمن 1"}
+	id, err := e.svc.Save(ctx, e.actor(), in)
+	var fe calls.FieldErrors
+	if errors.As(err, &fe) {
+		t.Fatal(map[string]string(fe))
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	f, _ := e.svc.Get(ctx, id)
+	if f.Location != "منى" || f.PlaceCode != "17/404" || f.PlaceBlock != "مربع 80" || f.Lat == nil || f.MalikRef != "12345" {
+		t.Errorf("place: loc=%q code=%q block=%q lat=%v malik=%q", f.Location, f.PlaceCode, f.PlaceBlock, f.Lat, f.MalikRef)
+	}
+	if len(f.Stations) != 1 || f.Stations[0].PreparedAt == nil || len(f.Stations[0].Units) != 1 || f.Stations[0].Units[0].Code != "إسكان 2" {
+		t.Errorf("stations/units: %+v", f.Stations)
+	}
+	if strings.Join(f.Agencies, "|") != "مديرية الدفاع المدني" {
+		t.Errorf("agencies: %v", f.Agencies)
+	}
+	if !strings.Contains(f.Log, "تم تحضير إسكان 2 (محطة إسكان)") {
+		t.Errorf("unit event not in log:\n%s", f.Log)
+	}
+
+	// arrive + close as a false alarm
+	e.now = e.now.Add(6 * time.Minute)
+	in.ID = id
+	in.Stations[0].Units = []calls.Unit{{Code: "إسكان 2", Arrived: true}}
+	in.Status, in.Outcome = calls.StatusClosed, "false_alarm"
+	if _, err := e.svc.Save(ctx, e.actor(), in); err != nil {
+		t.Fatal(err)
+	}
+	var outcome, block, agencies string
+	var firstArr sql.NullFloat64
+	if err := e.d.R.QueryRowContext(ctx, `SELECT outcome, block, agencies, minutes_to_first_arrival FROM v_calls WHERE call_id = ?`, id).
+		Scan(&outcome, &block, &agencies, &firstArr); err != nil {
+		t.Fatal(err)
+	}
+	if outcome != "false_alarm" || block != "مربع 80" || agencies != "مديرية الدفاع المدني" || !firstArr.Valid || firstArr.Float64 < 6 {
+		t.Errorf("v_calls: %q %q %q %v", outcome, block, agencies, firstArr)
+	}
+	var unit string
+	var arr sql.NullFloat64
+	if err := e.d.R.QueryRowContext(ctx, `SELECT unit, minutes_to_arrive FROM v_call_responders WHERE call_id = ?`, id).Scan(&unit, &arr); err != nil {
+		t.Fatal(err)
+	}
+	if unit != "إسكان 2" || !arr.Valid {
+		t.Errorf("v_call_responders: %q %v", unit, arr)
+	}
+}
+
+func TestIncidentValidation(t *testing.T) {
+	e := setup(t)
+	in := base(e, directory.TypeIncident, "9.1")
+	in.MalikRef, in.Status = "12a", calls.StatusClosed
+	fe := e.svc.Validate(&in)
+	for _, k := range []string{"place", "outcome", "malik_ref"} {
+		if fe[k] == "" {
+			t.Errorf("want error on %s, got %v", k, fe)
+		}
+	}
+	in.Site, in.MalikRef, in.Outcome, in.Level = "عند البوابة", "", "duplicate", "5 متوسط"
+	if fe := e.svc.Validate(&in); len(fe) != 0 {
+		t.Errorf("unexpected errors: %v", map[string]string(fe))
 	}
 }

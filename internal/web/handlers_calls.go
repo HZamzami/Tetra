@@ -13,6 +13,7 @@ import (
 	"github.com/HZamzami/tetra/internal/clock"
 	"github.com/HZamzami/tetra/internal/db/gen"
 	"github.com/HZamzami/tetra/internal/excel"
+	"github.com/HZamzami/tetra/internal/places"
 	"github.com/HZamzami/tetra/internal/realtime"
 	views "github.com/HZamzami/tetra/web/templates"
 )
@@ -58,7 +59,7 @@ func (s *Server) editForm(r *http.Request, f calls.Full) (views.FormVM, error) {
 	sess := session(r)
 	canDel := sess.IsAdmin() || (f.WriterUserID == sess.User.ID && recent(f.CreatedAt, deleteWindow))
 	return views.FormVM{
-		State: views.StateFromFull(f), Officers: officers, Channels: s.Dir.Channels(),
+		State: s.withPlace(views.StateFromFull(f)), Officers: officers, Channels: s.Dir.Channels(),
 		Call: &f, Audit: audit, CanEdit: true, CanDel: canDel, UserID: sess.User.ID,
 	}, nil
 }
@@ -117,7 +118,7 @@ func (s *Server) callSave(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.As(err, &fe):
 		officers, _ := s.DB.RQ.ListActiveUsers(r.Context())
-		vm := views.FormVM{State: views.StateFromInput(in), Errors: fe, Officers: officers, Channels: s.Dir.Channels(), CanEdit: true, UserID: session(r).User.ID}
+		vm := views.FormVM{State: s.withPlace(views.StateFromInput(in)), Errors: fe, Officers: officers, Channels: s.Dir.Channels(), CanEdit: true, UserID: session(r).User.ID}
 		if in.ID != 0 {
 			if f, gerr := s.Calls.Get(r.Context(), in.ID); gerr == nil {
 				if evm, eerr := s.editForm(r, f); eerr == nil {
@@ -160,6 +161,27 @@ func (s *Server) callSave(w http.ResponseWriter, r *http.Request) {
 	}
 	toast(w, "ok", fmt.Sprintf("تم حفظ التعديلات على النداء رقم %d", id))
 	render(w, r, http.StatusOK, views.CallForm(vm))
+}
+
+// withPlace attaches the picked place's display data to the form state.
+func (s *Server) withPlace(st views.CallState) views.CallState {
+	if st.PlaceID != 0 {
+		if p, ok := s.Calls.Places().Get(st.PlaceID); ok {
+			st.Place = &p
+		}
+	}
+	return st
+}
+
+// placeSearch answers the location picker: JSON, best matches first.
+func (s *Server) placeSearch(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	hits := s.Calls.Places().Search(q.Get("q"), q.Get("loc"), 12)
+	if hits == nil {
+		hits = []places.Entry{}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(hits)
 }
 
 // callGeo stores coordinates entered on the print card.
@@ -220,8 +242,9 @@ func (s *Server) callDuplicate(w http.ResponseWriter, r *http.Request) {
 		vm.State.Responses[i] = "pending"
 	}
 	vm.State.CaseCode, vm.State.Level, vm.State.Location, vm.State.Site = old.CaseCode, old.Level, old.Location, old.Site
+	vm.State.PlaceID, vm.State.Place = old.PlaceID, s.withPlace(old).Place
 	for _, st := range old.Stations {
-		vm.State.Stations = append(vm.State.Stations, views.StationState{Name: st.Name, Source: st.Source})
+		vm.State.Stations = append(vm.State.Stations, views.StationState{Name: st.Name, Source: st.Source, Units: []views.UnitState{}})
 	}
 	toast(w, "info", fmt.Sprintf("نداء جديد منسوخ من رقم %d — راجع البيانات ثم احفظ", id))
 	render(w, r, http.StatusOK, views.CallForm(vm))

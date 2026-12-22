@@ -15,18 +15,20 @@ import (
 	"github.com/HZamzami/tetra/internal/calls"
 )
 
-// Headers is the legacy 25-column layout, spelled exactly as in the original sheet.
+// Headers is the legacy 25-column layout, spelled exactly as in the original
+// sheet, followed by the structured columns added later (place, outcome).
 var Headers = []string{
 	"ID", "التاريخ", "الوقت", "التاريخ والوقت", "ضابط المحطة", "الكاتب", "القناة المستخدمة",
 	"رمز طالب الخدمة", "رمز المطلوب", "رمز الحالة", "وصف الحالة", "المستوى", "المشعر",
 	"وصف النداء", "ملاحظات", "حالة_البلاغ", "رقم بلاغ مالك", "ناريخ اغلاق البلاغ",
 	"اسم طالب الخدمة", "قطاع الطالب", "اسم المطلوب", "قطاع المطلوب", "نوع الحالة",
 	"مدة المكالمة (ثانية)", "وردية المحطة",
+	"رقم المكان", "المكان", "المنطقة", "المربع", "الموقع (تفاصيل)", "نتيجة البلاغ",
 }
 
 const sheet = "النداءات"
 
-// Row renders one call as the 25 export values.
+// Row renders one call as the export values, in Headers order.
 func Row(c calls.Call) []any {
 	closed := ""
 	if c.ClosedAt != nil {
@@ -41,6 +43,7 @@ func Row(c calls.Call) []any {
 		c.Channel, c.CallerCode, c.RequestedCode, c.CaseCode, c.CaseDesc, c.Level, c.Location,
 		c.Log, c.Notes, c.Status, c.MalikRef, closed, c.CallerName, c.CallerDept,
 		c.RequestedName, c.RequestedDept, typeLabel(c), dur, c.Shift,
+		c.PlaceCode, c.PlaceLabel, c.PlaceZone, c.PlaceBlock, c.Site, calls.OutcomeLabel(c.Outcome),
 	}
 }
 

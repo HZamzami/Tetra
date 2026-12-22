@@ -173,13 +173,10 @@ func Seed(ctx context.Context, d *db.DB, log *slog.Logger) error {
 	q := d.Q
 	now := clock.NowTS()
 
-	if n, err := q.CountLocations(ctx); err != nil {
-		return err
-	} else if n == 0 {
-		for i, name := range Locations {
-			if err := q.CreateLocation(ctx, gen.CreateLocationParams{Code: LocationCodes[name], NameAr: name, Sort: int64(i)}); err != nil {
-				return err
-			}
+	// Locations are added when missing (حمى المشاعر arrived after the first seed).
+	for i, name := range AllLocations {
+		if err := q.CreateLocation(ctx, gen.CreateLocationParams{Code: LocationCodes[name], NameAr: name, Sort: int64(i)}); err != nil {
+			return err
 		}
 	}
 	if n, err := q.CountCallTypes(ctx); err != nil {

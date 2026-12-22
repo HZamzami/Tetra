@@ -14,6 +14,28 @@ const (
 // Statuses in display order.
 var Statuses = []string{StatusOpen, StatusInProgress, StatusClosed}
 
+// Outcome is how a closed incident ended (calls.outcome).
+type Outcome struct{ Code, Label string }
+
+// Outcomes in display order.
+var Outcomes = []Outcome{
+	{"resolved", "تمت المعالجة"},
+	{"false_alarm", "بلاغ غير صحيح"},
+	{"referred_external", "أحيل لجهة خارجية"},
+	{"duplicate", "بلاغ مكرر"},
+	{"no_action", "لا يتطلب إجراء"},
+}
+
+// OutcomeLabel returns the Arabic label of an outcome code ("" when unknown).
+func OutcomeLabel(code string) string {
+	for _, o := range Outcomes {
+		if o.Code == code {
+			return o.Label
+		}
+	}
+	return ""
+}
+
 // Event is one structured log entry.
 type Event struct {
 	ID          int64  `json:"id"`
@@ -37,6 +59,9 @@ func EventText(kind, contact, station, detail string) string {
 	case "in_progress":
 		return "يتم معالجة البلاغ"
 	case "closed":
+		if detail != "" {
+			return "تم إغلاق النداء — " + detail
+		}
 		return "تم إغلاق النداء"
 	case "reopened":
 		return "تمت إعادة فتح النداء"
@@ -45,8 +70,14 @@ func EventText(kind, contact, station, detail string) string {
 	case "party_no_response":
 		return "لم يستجب " + contact + " للنداء"
 	case "station_prepared":
+		if contact != "" {
+			return "تم تحضير " + contact + " (" + station + ")"
+		}
 		return "تم تحضير " + station
 	case "station_arrived":
+		if contact != "" {
+			return "تم وصول " + contact + " (" + station + ")"
+		}
 		return "تم وصول " + station
 	case "code_changed":
 		return "تغيرت الحالة: " + detail

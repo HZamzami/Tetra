@@ -3,12 +3,12 @@ INSERT INTO calls (
   called_at, call_type_id, officer_user_id, writer_user_id, channel_id, caller_contact_id, caller_code,
   code_id, code, initial_code_id, risk_level_id, location_id, site, latitude, longitude, shift_id,
   status, malik_ref, notes, started_at, acknowledged_at, in_progress_at, closed_at, duration_sec,
-  source, legacy_id, created_at, updated_at
+  source, legacy_id, created_at, updated_at, place_id, place_code, outcome, duplicate_of_call_id
 ) VALUES (
   @called_at, @call_type_id, @officer_user_id, @writer_user_id, @channel_id, @caller_contact_id, @caller_code,
   @code_id, @code, @initial_code_id, @risk_level_id, @location_id, @site, @latitude, @longitude, @shift_id,
   @status, @malik_ref, @notes, @started_at, @acknowledged_at, @in_progress_at, @closed_at, @duration_sec,
-  @source, @legacy_id, @created_at, @updated_at
+  @source, @legacy_id, @created_at, @updated_at, @place_id, @place_code, @outcome, @duplicate_of_call_id
 )
 RETURNING id;
 
@@ -18,7 +18,8 @@ UPDATE calls SET
   caller_contact_id = @caller_contact_id, caller_code = @caller_code, code_id = @code_id, code = @code,
   risk_level_id = @risk_level_id, location_id = @location_id, site = @site, latitude = @latitude, longitude = @longitude,
   shift_id = @shift_id, status = @status, malik_ref = @malik_ref, notes = @notes,
-  acknowledged_at = @acknowledged_at, in_progress_at = @in_progress_at, closed_at = @closed_at, updated_at = @updated_at
+  acknowledged_at = @acknowledged_at, in_progress_at = @in_progress_at, closed_at = @closed_at, updated_at = @updated_at,
+  place_id = @place_id, place_code = @place_code, outcome = @outcome, duplicate_of_call_id = @duplicate_of_call_id
 WHERE id = @id AND deleted_at IS NULL;
 
 -- name: SetCallGeo :exec
@@ -38,7 +39,10 @@ SELECT c.id, c.called_at, c.call_type_id, t.code AS call_type_code, t.name_ar AS
        CAST(COALESCE(l.name_ar, '') AS TEXT) AS location, c.site, c.latitude, c.longitude,
        CAST(COALESCE(sh.name_ar, '') AS TEXT) AS shift,
        c.status, c.malik_ref, c.notes, c.acknowledged_at, c.in_progress_at, c.closed_at, c.duration_sec,
-       c.created_at, c.updated_at
+       c.created_at, c.updated_at,
+       c.place_id, c.place_code, CAST(COALESCE(pl.label, '') AS TEXT) AS place_label,
+       CAST(COALESCE(pl.zone_ar, '') AS TEXT) AS place_zone, CAST(COALESCE(pl.block_ar, '') AS TEXT) AS place_block,
+       CAST(COALESCE(c.outcome, '') AS TEXT) AS outcome, c.duplicate_of_call_id
 FROM calls c
 JOIN call_types t ON t.id = c.call_type_id
 JOIN users ou ON ou.id = c.officer_user_id
@@ -52,6 +56,7 @@ LEFT JOIN code_categories kc ON kc.id = k.category_id
 LEFT JOIN codes ik ON ik.id = c.initial_code_id
 LEFT JOIN risk_levels r ON r.id = c.risk_level_id
 LEFT JOIN shifts sh ON sh.id = c.shift_id
+LEFT JOIN places pl ON pl.id = c.place_id
 WHERE c.id = ? AND c.deleted_at IS NULL;
 
 -- name: ListCallViews :many
@@ -65,7 +70,10 @@ SELECT c.id, c.called_at, c.call_type_id, t.code AS call_type_code, t.name_ar AS
        CAST(COALESCE(l.name_ar, '') AS TEXT) AS location, c.site, c.latitude, c.longitude,
        CAST(COALESCE(sh.name_ar, '') AS TEXT) AS shift,
        c.status, c.malik_ref, c.notes, c.acknowledged_at, c.in_progress_at, c.closed_at, c.duration_sec,
-       c.created_at, c.updated_at
+       c.created_at, c.updated_at,
+       c.place_id, c.place_code, CAST(COALESCE(pl.label, '') AS TEXT) AS place_label,
+       CAST(COALESCE(pl.zone_ar, '') AS TEXT) AS place_zone, CAST(COALESCE(pl.block_ar, '') AS TEXT) AS place_block,
+       CAST(COALESCE(c.outcome, '') AS TEXT) AS outcome, c.duplicate_of_call_id
 FROM calls c
 JOIN call_types t ON t.id = c.call_type_id
 JOIN users ou ON ou.id = c.officer_user_id
@@ -79,6 +87,7 @@ LEFT JOIN code_categories kc ON kc.id = k.category_id
 LEFT JOIN codes ik ON ik.id = c.initial_code_id
 LEFT JOIN risk_levels r ON r.id = c.risk_level_id
 LEFT JOIN shifts sh ON sh.id = c.shift_id
+LEFT JOIN places pl ON pl.id = c.place_id
 WHERE c.deleted_at IS NULL
   AND (CAST(@status AS TEXT) = '' OR c.status = @status OR (@status = 'active' AND c.status <> 'closed'))
   AND (CAST(@call_type AS TEXT) = '' OR t.code = @call_type)
@@ -91,6 +100,7 @@ WHERE c.deleted_at IS NULL
        OR c.code LIKE '%' || @q || '%'
        OR k.description LIKE '%' || @q || '%'
        OR c.site LIKE '%' || @q || '%'
+       OR c.place_code = @q
        OR c.notes LIKE '%' || @q || '%'
        OR c.malik_ref = @q
        OR EXISTS (SELECT 1 FROM call_parties p WHERE p.call_id = c.id AND p.contact_code LIKE '%' || @q || '%')
@@ -170,3 +180,49 @@ SELECT a.id, a.at, a.user_id, u.display_name AS user_name, a.call_id, a.action, 
 FROM audit_log a JOIN users u ON u.id = a.user_id
 WHERE a.call_id = ?
 ORDER BY a.at, a.id;
+
+-- name: DeleteCallStationUnits :exec
+DELETE FROM call_station_units WHERE call_id = ?;
+
+-- name: AddCallStationUnit :exec
+INSERT INTO call_station_units (call_id, station_id, contact_id, contact_code, pos, prepared_at, arrived_at)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+-- name: ListCallStationUnits :many
+SELECT u.station_id, st.name_ar AS station, u.contact_code, u.pos, u.prepared_at, u.arrived_at
+FROM call_station_units u JOIN stations st ON st.id = u.station_id
+WHERE u.call_id = ?
+ORDER BY u.station_id, u.pos;
+
+-- name: DeleteCallAgencies :exec
+DELETE FROM call_agencies WHERE call_id = ?;
+
+-- name: AddCallAgency :exec
+INSERT OR IGNORE INTO call_agencies (call_id, contact_id, contact_code) VALUES (?, ?, ?);
+
+-- name: ListCallAgencies :many
+SELECT contact_code FROM call_agencies WHERE call_id = ? ORDER BY contact_code;
+
+-- name: ListImportedCalls :many
+SELECT c.id, c.called_at, t.code AS call_type_code, CAST(COALESCE(l.name_ar, '') AS TEXT) AS location,
+       c.code, c.risk_level_id, c.malik_ref, c.notes, c.place_id, c.latitude, c.status,
+       CAST(COALESCE(c.outcome, '') AS TEXT) AS outcome, c.writer_user_id,
+       (SELECT count(*) FROM call_stations s WHERE s.call_id = c.id) AS stations,
+       (SELECT count(*) FROM call_agencies a WHERE a.call_id = c.id) AS agencies
+FROM calls c
+JOIN call_types t ON t.id = c.call_type_id
+LEFT JOIN locations l ON l.id = c.location_id
+WHERE c.source = 'import' AND c.deleted_at IS NULL
+ORDER BY c.id;
+
+-- name: FillCallFromLegacy :exec
+UPDATE calls SET
+  place_id      = coalesce(place_id, sqlc.narg('place_id')),
+  place_code    = CASE WHEN place_code = '' THEN @place_code ELSE place_code END,
+  latitude      = coalesce(latitude, sqlc.narg('lat')),
+  longitude     = coalesce(longitude, sqlc.narg('lng')),
+  malik_ref     = CASE WHEN malik_ref = '' THEN @malik_ref ELSE malik_ref END,
+  risk_level_id = coalesce(risk_level_id, sqlc.narg('risk_level_id')),
+  outcome       = coalesce(outcome, sqlc.narg('outcome')),
+  updated_at    = @updated_at
+WHERE id = @id;

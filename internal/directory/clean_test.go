@@ -45,3 +45,28 @@ func TestCleanPhone(t *testing.T) {
 		}
 	}
 }
+
+func TestFold(t *testing.T) {
+	for in, want := range map[string]string{"أمن2": "امن 2", "إسكان ٢٠": "اسكان 20", "سلامة 1": "سلامه 1", "  شاخص  17/404 ": "شاخص 17/404"} {
+		if got := Fold(in); got != want {
+			t.Errorf("Fold(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestUnitCode(t *testing.T) {
+	for _, c := range []struct{ prefix, code, station string }{
+		{"اسكان", "إسكان 20", "محطة إسكان"},
+		{"إسكان", "إسكان 20", "محطة إسكان"},
+		{"سلامه", "سلامة 20", "محطة سلامة"},
+		{"امن", "أمن 20", "أمن"},
+	} {
+		code, st, ok := UnitCode(c.prefix, "20")
+		if !ok || code != c.code || st != c.station {
+			t.Errorf("UnitCode(%q) = %q %q %v", c.prefix, code, st, ok)
+		}
+	}
+	if _, _, ok := UnitCode("مالك", "2"); ok {
+		t.Error("مالك is not a station prefix")
+	}
+}

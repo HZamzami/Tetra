@@ -18,6 +18,7 @@ import (
 	"github.com/HZamzami/tetra/internal/config"
 	"github.com/HZamzami/tetra/internal/db"
 	"github.com/HZamzami/tetra/internal/directory"
+	"github.com/HZamzami/tetra/internal/places"
 	"github.com/HZamzami/tetra/internal/realtime"
 	"github.com/HZamzami/tetra/internal/web"
 )
@@ -28,6 +29,13 @@ func main() {
 	}
 	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(log)
+	if len(os.Args) > 1 && os.Args[1] == "enrich-legacy" {
+		if err := enrichLegacy(log, os.Args[2:]); err != nil {
+			log.Error("enrich-legacy", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(log); err != nil {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
@@ -56,6 +64,13 @@ func run(log *slog.Logger) error {
 	if err := auth.EnsureAdmin(ctx, d, cfg.AdminUser, cfg.AdminPassword, log); err != nil {
 		return err
 	}
+	if err := places.Sync(ctx, d, log); err != nil {
+		return err
+	}
+	ix := &places.Index{}
+	if err := ix.Load(ctx, d.Q); err != nil {
+		return err
+	}
 	dir := directory.New(d)
 	if err := dir.Reload(ctx); err != nil {
 		return err
@@ -65,7 +80,7 @@ func run(log *slog.Logger) error {
 		DB:             d,
 		Dir:            dir,
 		Auth:           auth.New(d, auth.NewStore(ctx, d, log), cfg.CookieSecure),
-		Calls:          calls.NewService(d, dir, loc),
+		Calls:          calls.NewService(d, dir, ix, loc),
 		Hub:            realtime.NewHub(),
 		AI:             ai.New(cfg.AIProvider, cfg.AIAPIKey),
 		Log:            log,
