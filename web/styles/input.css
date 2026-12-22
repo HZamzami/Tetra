@@ -16,7 +16,8 @@
 
 /* ══ Semantic tokens ═══════════════════════════════════════════════════
    Kidana design kit palette (ink #4C4F53, gold #B59666, green #627D4C,
-   sky #93BBCA, fail #A65A4E). Brand rule: only lighter tints, never darker. */
+   sky #93BBCA, fail #A65A4E). Tints are the identity
+   sheet's 80/60/40/20% steps. Brand rule: go lighter; the only darker tones are the deep golds. */
 @layer base {
   :root, .theme-light {
     color-scheme: light;
@@ -26,12 +27,14 @@
     --surface-2: #F6F6F6;     /* ink-5 */
     --surface-3: #EDEDEE;     /* ink-10 */
     --line: #EDEDEE;          /* ink-10 */
-    --line-strong: #C9CACB;   /* ink-30 */
+    --line-strong: #B7B9BA;   /* ink-40 */
     --ink: #4C4F53;
     --ink-2: #707276;         /* ink-80 */
     --ink-3: #94959A;         /* ink-60 */
     --gold: #B59666;
     --gold-bright: #C4AB85;   /* gold-80 */
+    --gold-deep: #8A714D;     /* gold-deep-3: gold text */
+    --frieze: #E1D5C2;        /* gold-40 */
     --primary: #4C4F53;
     --on-primary: #ffffff;
     --primary-hover: #707276;
@@ -56,12 +59,14 @@
     --surface-2: #181a1d;
     --surface-3: #2f3236;     /* ink-10 */
     --line: #2f3236;
-    --line-strong: #4a4e54;   /* ink-30 */
+    --line-strong: #4a4e54;   /* ink-40 */
     --ink: #e7e7e8;
     --ink-2: #b6b8bc;         /* ink-80 */
     --ink-3: #8d9096;         /* ink-60 */
     --gold: #c7a977;
     --gold-bright: #a68d65;   /* gold-80 */
+    --gold-deep: #c7a977;     /* gold text lifts in dark */
+    --frieze: #53483a;        /* gold-40 */
     --primary: #e7e7e8;
     --on-primary: #222428;
     --primary-hover: #b6b8bc;
@@ -111,6 +116,7 @@
   --color-ink-3: var(--ink-3);
   --color-gold: var(--gold);
   --color-gold-bright: var(--gold-bright);
+  --color-gold-deep: var(--gold-deep);
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
   --color-warn: var(--warn);
@@ -165,6 +171,12 @@
   font-weight: 600; font-size: 0.9rem; white-space: nowrap;
   transition: background-color 120ms;
   &:hover { background: var(--surface-2); }
+}
+/* ══ Kidana arch frieze (login): decoration on the bottom edge, never behind text ══ */
+@utility frieze {
+  height: 5rem; background-color: var(--frieze); pointer-events: none;
+  -webkit-mask: url("/static/img/kidana-arches.svg") repeat-x center bottom / auto 100%;
+  mask: url("/static/img/kidana-arches.svg") repeat-x center bottom / auto 100%;
 }
 /* ══ Road sign (login + print header) ════════════════════════════════ */
 @utility sign-panel {

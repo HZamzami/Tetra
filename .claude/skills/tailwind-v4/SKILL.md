@@ -18,7 +18,7 @@ Binary `tailwindcss-linux-x64` (glibc) / `-musl` (alpine) from `releases/downloa
 @theme { --color-*: initial; ... --font-sans:"Avenir Next Arabic","Segoe UI",Tahoma,Arial,sans-serif; --radius-field:.5rem; --radius-panel:.625rem; }
 @utility btn { ... }      /* variant-capable component classes */
 ```
-- Tokens that reference other vars: `@theme inline { ... }`. Semantic CSS vars live on `:root` in `@layer base` and are mapped in `@theme inline { --color-surface: var(--surface); }`. Their values are the Kidana design kit palette (~/Downloads/kidana-design-kit, shared with kidana-qa and mashaer-analytics): ink #4C4F53, gold #B59666, green #627D4C, sky #93BBCA, fail #A65A4E; only lighter tints, never darker. Light only, no dark mode.
+- Tokens that reference other vars: `@theme inline { ... }`. Semantic CSS vars live on `:root` in `@layer base` and are mapped in `@theme inline { --color-surface: var(--surface); }`. Their values are the Kidana design kit palette (~/Downloads/kidana-design-kit, shared with kidana-qa and mashaer-analytics): ink #4C4F53, gold #B59666, green #627D4C, sky #93BBCA, fail #A65A4E; go lighter, not darker (the only darker tone is `gold-deep`, for gold text). Light only, no dark mode.
 - Functions: `--spacing(4)`, `--alpha(var(--color-x) / 50%)`. `theme()` deprecated.
 
 ## RTL

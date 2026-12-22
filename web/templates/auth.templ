@@ -8,8 +8,8 @@ templ Login(username, errMsg string) {
 			@ThemeToggle()
 		</div>
 		<main class="grid min-h-dvh lg:grid-cols-[1fr_minmax(24rem,0.75fr)]">
-			<section class="relative hidden items-center justify-center overflow-hidden border-s border-line bg-surface p-12 lg:flex">
-				<div class="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-gold"></div>
+			<section class="relative hidden items-center justify-center overflow-hidden border-s border-line bg-surface p-12 pb-36 lg:flex">
+				<div class="frieze absolute inset-x-0 bottom-0" aria-hidden="true"></div>
 				<div class="sign-panel theme-light w-full max-w-[28rem] px-8 pb-7 pt-8">
 					<div class="flex items-center justify-between gap-6 border-b-2 border-white/85 pb-6">
 						<div>
@@ -24,7 +24,7 @@ templ Login(username, errMsg string) {
 						@signRow("عرفات", "bg-arafat")
 					</ul>
 				</div>
-				<p class="absolute bottom-6 start-12 text-sm text-strip-mute">نظام نداءات العمليات · الشبكة اللاسلكية</p>
+				<p class="absolute bottom-24 start-12 text-sm text-strip-mute">نظام نداءات العمليات · الشبكة اللاسلكية</p>
 			</section>
 			<section class="flex items-center justify-center p-6">
 				<div class="w-full max-w-[24rem]">
