@@ -632,9 +632,11 @@
   });
 
   // ── htmx glue ──
-  document.addEventListener("htmx:afterRequest", (e) => {
-    // Successful create clears the local draft.
-    if (e.detail.successful && e.detail.elt && e.detail.elt.id === "call-form") store.del("tetra.draft");
+  document.addEventListener("htmx:beforeSwap", (e) => {
+    // A saved new call clears the local draft, before the next blank form looks for one.
+    // Saving a correction to an older call leaves the draft alone.
+    const rq = e.detail.requestConfig;
+    if (e.detail.xhr.status === 200 && rq && rq.verb === "post" && rq.elt.id === "call-form") store.del("tetra.draft");
   });
   document.addEventListener("toast", (e) => window.Alpine && Alpine.store("toasts").push(e.detail.msg, e.detail.level));
   document.addEventListener("htmx:responseError", (e) => {
