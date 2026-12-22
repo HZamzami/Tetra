@@ -24,6 +24,7 @@ templ CallForm(vm FormVM) {
 		@keydown.alt.6.prevent="pickRisk(2)"
 		@keydown.alt.7.prevent="pickRisk(3)"
 		@picked="advance($event)"
+		@submit.capture="guard($event)"
 		@keydown.alt.1.prevent="setLocation('منى')"
 		@keydown.alt.2.prevent="setLocation('مزدلفة')"
 		@keydown.alt.3.prevent="setLocation('عرفات')"
@@ -85,7 +86,7 @@ templ incidentLine(vm FormVM) {
 							<button
 								type="button"
 								class="absolute -bottom-2 -start-2 z-10 grid size-[1.25rem] place-items-center rounded-full border-2 border-surface text-[0.7rem] font-bold leading-none text-white"
-								x-show="r && s.type !== 'violation'"
+								x-show="r && r !== ops && s.type !== 'violation'"
 								:class="{ 'bg-ink-3': resp(i) === 'pending', 'bg-ok': resp(i) === 'responded', 'bg-alarm': resp(i) === 'no_response' }"
 								@click="cycleResp(i)"
 								:title="{ pending: 'بانتظار الرد — اضغط عند الاستجابة', responded: 'استجاب — اضغط إن لم يستجب', no_response: 'لم يستجب — اضغط للتصفير' }[resp(i)]"
@@ -175,6 +176,7 @@ templ unitsStrip() {
 			<span x-show="s.caseCode" x-cloak>لا توجد جهات لهذا الرمز في هذا المشعر</span>
 		</span>
 		<div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+			<button type="button" class="btn btn-sm" x-show="s.stations.some((x) => !unitState(x))" @click="callAll()" title="تحضير كل الجهات المرتبطة بالرمز في وقت واحد">تحضير الكل</button>
 			<template x-for="(st, i) in s.stations" :key="st.source + st.name">
 				<div class="relative" @click.outside="if (unitsFor === st.name) unitsFor = ''">
 					<button type="button" class="unit" :data-state="unitState(st)" :data-peek="st.source !== 'main'" @click="tapStation(st, $el)" @contextmenu.prevent="back(st, $el)" :title="unitTitle(st)" :aria-expanded="unitsFor === st.name">
@@ -183,7 +185,8 @@ templ unitsStrip() {
 						<template x-for="u in (st.units || []).filter((x) => x.prepared)" :key="u.code">
 							<span class="num rounded-full bg-surface px-1.5 text-[0.72rem] font-semibold text-ink-2" x-text="u.code + (u.arrived ? ' ✓' : '')"></span>
 						</template>
-						<span class="-me-1 text-[0.75rem] opacity-60 hover:opacity-100" x-show="st.source !== 'main'" @click.stop="s.stations.splice(i, 1)" title="إزالة">✕</span>
+						<span class="text-[0.8rem] leading-none opacity-50 hover:opacity-100" x-show="hasUnits(st.name)" @click.stop="openUnits(st)" title="تحديد الوحدة">⋯</span>
+						<span class="-me-1 text-[0.75rem] opacity-60 hover:opacity-100" x-show="unitState(st) === 1 || st.source !== 'main'" @click.stop="uncall(st, i)" title="لم تُطلب">✕</span>
 					</button>
 					@unitsPopover()
 				</div>
@@ -203,16 +206,11 @@ templ unitsStrip() {
 }
 
 // timesRow: when it all happened, on one line and without the mouse. The cells
-// and the log below show the same times.
+// and the log below show the same times. وصول is optional: tapping a station that
+// arrived adds its cell.
 templ timesRow() {
 	<section class="flex flex-wrap items-end gap-x-3 gap-y-2 border-b border-line px-6 py-2.5" aria-label="أوقات النداء">
-		<div class="w-[14rem] shrink-0" data-flow="unit" x-show="s.type === 'incident'">
-			<p class="mb-0.5 text-[0.72rem] font-semibold text-ink-3">من استجاب؟</p>
-			<div x-data="picker('units', 'رمز الوحدة')" x-modelable="value" x-model="unit">
-				@pickerBody()
-			</div>
-		</div>
-		<div class="flex items-end gap-1.5">
+		<div class="flex flex-wrap items-end gap-1.5">
 			<template x-for="c in cells()" :key="c.key">
 				<label class="block" :class="c.off && 'opacity-40'">
 					<span class="mb-0.5 block text-center text-[0.72rem] font-semibold text-ink-3" x-text="c.name"></span>
@@ -223,8 +221,8 @@ templ timesRow() {
 						:data-cell="c.key"
 						:disabled="!!c.off"
 						:value="cellText(c)"
-						:placeholder="moment(c.key).slice(11, 16)"
-						:title="c.off ? 'اختر من استجاب أولًا' : '1642 وقت كامل · 43 دقيقة بعد ما قبله · +3 بعد ثلاث دقائق · - حدث ولا يُعرف وقته'"
+						:placeholder="cellHint(c)"
+						:title="c.off ? 'لا توجد جهات لهذا الرمز' : '1642 وقت كامل · 43 دقيقة بعد ما قبله · +3 بعد ثلاث دقائق · - حدث ولا يُعرف وقته'"
 						:aria-label="'وقت ' + c.name"
 						:aria-invalid="badCell === c.key || badTime(c.at) || (c.key !== 'call' && notYet(c.at))"
 						@focus="inCell = c.key; momentAt = 0; $el.select()"
@@ -240,6 +238,9 @@ templ timesRow() {
 				</label>
 			</template>
 		</div>
+		<button type="button" class="btn btn-sm mb-0.5" x-show="s.type === 'incident'" @click="setLater(!writtenLater())" :title="writtenLater() ? 'النداء انتهى من قبل: اكتب أوقاته. اضغط إن كان يحدث الآن' : 'وقت كل خطوة هو وقت الضغط عليها. اضغط إن كان النداء قد انتهى من قبل'">
+			<span class="size-2 rounded-full" :class="writtenLater() ? 'bg-ink-3' : 'bg-ok'"></span><span x-text="writtenLater() ? 'كُتب لاحقًا' : 'مباشر'"></span>
+		</button>
 		<div class="ms-auto flex flex-wrap items-center justify-end gap-1.5">
 			<template x-for="m in freeMoments().slice(-6)" :key="m">
 				<span class="chip num gap-1" :title="'وقت مختوم ' + m"><span x-text="m.slice(11, 16)"></span><button type="button" class="text-ink-3 hover:text-alarm" @click="$store.moments.drop([m])" aria-label="حذف الوقت">✕</button></span>
@@ -265,11 +266,6 @@ templ transcript(vm FormVM) {
 				<button type="button" class="chip" x-show="pendingParties().length" @click="noResponse()">✕ لم يستجب</button>
 				<button type="button" class="chip" x-show="s.type === 'incident' || s.type === 'request'" @click="requestPresence()">طلب الحضور</button>
 			</div>
-		</div>
-		<div class="mx-6 mt-3 flex items-center gap-2 rounded-[var(--radius-field)] bg-warn-soft px-3 py-1.5 text-[0.85rem]" x-show="!s.id && looksFinished() && (s.live || cells().some((c) => (c.on ? !c.at : c.key === 'call')))" x-cloak>
-			<span class="flex-1" x-show="!s.live"><b class="font-semibold" x-show="!s.manual">اكتب وقت النداء.</b> اكتب أوقات ما حدث، واترك ما لا تعرفه فارغًا.</span>
-			<span class="flex-1" x-show="s.live">مباشر: وقت كل خطوة هو وقت الضغط عليها.</span>
-			<button type="button" class="btn btn-sm" @click="s.live = !s.live" x-text="s.live ? 'كُتب لاحقًا' : 'مباشر'" title="هل تسجّل النداء لحظة حدوثه؟"></button>
 		</div>
 		<div class="px-6 empty:hidden">
 			@FieldError(vm.Err("times"))
@@ -337,6 +333,11 @@ templ auditTrail(vm FormVM) {
 
 templ statusBar(vm FormVM) {
 	<div class="no-print flex shrink-0 flex-wrap items-center gap-2.5 border-t border-line bg-surface px-6 py-3">
+		<div data-ask class="flex w-full items-center gap-2 rounded-[var(--radius-field)] bg-warn-soft px-3 py-2 text-[0.9rem]" x-show="asking" x-cloak role="alert" @keydown="rowArrows($event)">
+			<b class="flex-1 font-semibold">هل حدث هذا كله الآن؟</b>
+			<button type="button" class="btn btn-sm" @click="saveLive()">نعم، احفظ</button>
+			<button type="button" class="btn btn-sm" @click="setLater(true)">لا، حدث من قبل</button>
+		</div>
 		<div class="switch w-[19rem]" role="group" aria-label="حالة البلاغ">
 			<button type="button" class="tone-ok" :aria-pressed="s.status === 'مفتوح'" @click="setStatus('مفتوح')"><span class="size-2 rounded-full bg-current"></span>مفتوح</button>
 			<button type="button" class="tone-warn" :aria-pressed="s.status === 'قيد المعالجة'" @click="setStatus('قيد المعالجة')">قيد المعالجة</button>
@@ -447,7 +448,6 @@ templ unitsPopover() {
 				</button>
 			</template>
 		</div>
-		<button type="button" class="mt-1 w-full border-t border-line px-2 py-1 text-start text-[0.8rem] font-semibold text-ink-2 hover:bg-surface-3" @click="cycle(st, $el); unitsFor = ''">بدون تحديد — الجهة فقط</button>
 	</div>
 }
 
@@ -508,7 +508,7 @@ templ contextColumn(vm FormVM) {
 			<p class="ctx-k">المتصل</p>
 			@contactCard("s.callerCode")
 		</div>
-		<template x-for="r in reqList()" :key="r">
+		<template x-for="r in others()" :key="r">
 			<div class="ctx-card">
 				<p class="ctx-k">المطلوب</p>
 				<div class="mt-1.5 flex items-center gap-2">
@@ -598,7 +598,7 @@ templ pickerBody() {
 					@click="pick(i)"
 					role="option"
 				>
-					<template x-if="kind !== 'codes'">
+					<template x-if="kind === 'contacts'">
 						<span class="flex min-w-0 flex-1 items-center gap-3">
 							<span class="plate" :class="o.k" x-text="o.c"></span>
 							<span class="min-w-0 flex-1">

@@ -22,6 +22,7 @@
   const wall = (date, time) => Date.parse(date + "T" + time + "Z");
   const addDays = (date, n) => new Date(wall(date, "00:00:00") + n * 864e5).toISOString().slice(0, 10);
   const latin = (v) => (v || "").replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
+  const OPS = "عمليات كدانة"; // this center's own call-sign
   const LATE_MS = 5 * 60e3; // same limits as internal/calls/times.go
   const iso = (s) => "\u2066" + s + "\u2069";
   const norm = (s) => (s || "").replace(/ـ/g, "").replace(/\s+/g, " ").trim();
@@ -118,7 +119,6 @@
     A.data("picker", (kind, placeholder = "") => ({
       kind, placeholder, value: "", q: "", open: false, hi: 0,
       list() {
-        if (kind === "units") return this.unitChoices();
         if (kind !== "codes") return A.store("dir").contacts;
         const t = A.store("form").type || "incident";
         return A.store("dir").codes.filter((c) => c.t === t);
@@ -127,11 +127,12 @@
       field() { const f = this.$el.closest("[data-flow]"); return f ? f.dataset.flow : kind; },
       recent() { return (store.get("tetra.recent") || {})[this.field()] || []; },
       results() {
-        const q = fold(this.q), k = tight(latin(this.q)), all = this.list(), recent = kind === "units" ? [] : this.recent();
+        const q = fold(this.q), k = tight(latin(this.q)), all = this.list(), recent = this.recent();
         const seen = (o) => { const i = recent.indexOf(o.c); return i < 0 ? 99 : i; };
         if (!q) return [...all].sort((a, b) => seen(a) - seen(b)).slice(0, 40);
         const short = /^(\D+)(\d+)$/.exec(k), rank = (o) => {
           if (o._k === k) return 0;
+          if (o.c === OPS && o._k.startsWith(k)) return 0.5; // ع is enough
           if (short && o._n && o._n[2] === short[2] && o._n[1].startsWith(short[1])) return 1; // س1 = سلامة 1
           if (o._k.startsWith(k)) return 2;
           return o._f.includes(q) ? 3 : 9;
@@ -176,7 +177,7 @@
       logTab: "log", draftLine: "", ctxOpen: false, _dupTimer: null, editing: 0, editText: "",
       unitsFor: "", unitQ: "", agOpen: false,
       placeQ: "", placeHits: [], placeOpen: false, placeHi: 0, _placeSeq: 0, _placeFor: "", _root: null,
-      unit: "", typing: { key: "", t: "" }, badCell: "", inCell: "", momentAt: 0, used: [],
+      ops: OPS, later: false, asking: false, typing: { key: "", t: "" }, badCell: "", inCell: "", momentAt: 0, used: [],
 
       init() {
         this._root = this.$el; // $root is lost once the field that asked for it is gone
@@ -188,7 +189,11 @@
         this.$watch("s.type", (t) => (A.store("form").type = t));
         this.$watch("s.caseCode", (v, old) => this.onCode(v, old));
         this.$watch("s.requested", () => this.syncPartyStations());
-        this.$watch("s.type", () => (this.unit = ""));
+        if (!this.s.id) {
+          if (this.isBlank()) this.fillOps();
+          this.$watch("s.type", () => this.fillOps());
+          this.$watch("s.callerCode", (v, old) => { if (v === OPS || old === OPS) this.fillOps(); });
+        }
         this.$watch("$store.clock.time", () => {
           // The call time runs with the clock only until the operator starts writing.
           if (!this.s.id && !this.s.manual && this.isBlank()) this.snapNow();
@@ -220,6 +225,14 @@
         s.outcome = s.outcome || ""; s.duplicateOf = s.duplicateOf || 0; s.agencies = s.agencies || [];
       },
 
+      // Most calls are made to this center, so it is filled in. A call it makes itself needs the other party.
+      fillOps() {
+        const s = this.s, ours = ["incident", "request"].includes(s.type) && s.callerCode !== OPS && !!this.contact(OPS).c;
+        if (s.requested.length !== 1) return;
+        if (ours && !s.requested[0]) s.requested[0] = OPS;
+        else if (!ours && s.requested[0] === OPS) s.requested[0] = "";
+      },
+
       // ── place ──
       setPlace(p) {
         this.s.placeId = p.id; this.s.place = p;
@@ -242,7 +255,7 @@
       // Enter before the list is shown takes only the one place with exactly this number.
       async placeEnter() {
         const q = this.placeQ.trim();
-        if (!q) return this.focusFlow("unit");
+        if (!q) return this.focusFlow("times");
         if (this._placeFor === q && this.placeOpen) return this.placePick(this.placeHi);
         await this.placeSearch();
         const same = this.placeHits.map((p, i) => (p.label.split(" ").includes(latin(q)) ? i : -1)).filter((i) => i >= 0);
@@ -339,22 +352,22 @@
       cycleResp(i) { this.setResp(i, { pending: "responded", responded: "no_response", no_response: "pending" }[this.resp(i)]); },
       addParty() { this.s.requested.push(""); this.s.responses.push("pending"); this.s.responsesAt.push(""); this.$nextTick(() => this.focusFlow("req")); },
       removeParty(i) { this.s.requested.splice(i, 1); this.s.responses.splice(i, 1); this.s.responsesAt.splice(i, 1); },
-      pendingParties() { return this.s.requested.map((r, i) => (r && this.resp(i) === "pending" ? i : -1)).filter((i) => i >= 0); },
+      others() { return this.reqList().filter((r) => r !== OPS); }, // the center does not confirm its own calls
+      pendingParties() { return this.s.requested.map((r, i) => (r && r !== OPS && this.resp(i) === "pending" ? i : -1)).filter((i) => i >= 0); },
       ackAll() { for (const i of this.pendingParties()) this.setResp(i, "responded"); },
       noResponse() { const i = this.pendingParties()[0]; if (i !== undefined) this.setResp(i, "no_response"); },
       setStatus(v) { this.s.status = v; this.s.statusAt = this.nowTS(); },
       requestPresence() {
-        const r = this.reqList().join(" و ") || "…";
+        const r = this.others().join(" و ") || "الجهات";
         const where = [this.s.place && this.s.place.label, this.s.site].filter(Boolean).join(" ");
-        this.addNote(`طلب ${this.s.callerCode || "عمليات كدانة"} حضور ${r} في الموقع${where ? " (" + where + ")" : ""}`);
+        this.addNote(`طلب ${this.s.callerCode || OPS} حضور ${r} في الموقع${where ? " (" + where + ")" : ""}`);
       },
 
       // ── keyboard flow ──
       advance(e) {
         const from = e.target.closest("[data-flow]");
         if (!from) return;
-        const order = { caller: this.usesRequested() ? "req" : "code", req: "code", code: "risk", unit: "times" }[from.dataset.flow];
-        if (!order) return;
+        const order = { caller: this.usesRequested() ? "req" : "code", req: "code", code: "risk" }[from.dataset.flow];
         this.$nextTick(() => setTimeout(() => this.focusFlow(order), 30));
       },
       focusFlow(name) {
@@ -381,25 +394,11 @@
           if (this.risks().length && !this.s.level && b) return b.focus();
           name = "place";
         }
-        if (this.s.id && ["place", "unit", "times"].includes(name)) return this.focusLine();
+        if (this.s.id && ["place", "times"].includes(name)) return this.focusLine();
         if (name === "place") {
           const p = root.querySelector('[data-flow="place"] input[role=combobox]');
           if (this.usesLocation() && !this.s.placeId && !this.s.site && p) return p.focus();
-          name = "unit";
-        }
-        if (name === "unit") {
-          if (this.s.type !== "incident") name = "times";
-          else {
-            const home = A.store("dir").homeStation || {};
-            if (!this.unit) this.unit = this.reqList().find((c) => home[c]) || "";
-            if (this.unit) name = "times";
-            else {
-              const u = root.querySelector('[data-flow="unit"] input[role=combobox]'), list = u && A.$data(u);
-              if (!u) return this.focusLine();
-              u.focus(); list.hi = 0; list.openList();
-              return;
-            }
-          }
+          name = "times";
         }
         if (name === "times") {
           const cells = this.cells(), i = cells.findIndex((c) => !c.off && !c.on);
@@ -428,46 +427,20 @@
       },
 
       // ── times row: the whole call as 1642 43 45 58 1720 ──
-      // Units that can respond: those of the call's stations first, then by recent use.
-      unitChoices() {
-        const d = A.store("dir"), home = d.homeStation || {}, recent = store.get("tetra.units") || {};
-        const here = this.s.stations.map((x) => x.name);
-        const rank = (c) => {
-          const st = here.indexOf(home[c.c]), r = (recent[home[c.c]] || []).indexOf(c.c);
-          return (st < 0 ? 1e6 : 0) + (r < 0 ? 1e4 : r * 100) + (st < 0 ? 0 : st);
-        };
-        return d.contacts.filter((c) => home[c.c]).map((c) => [rank(c), c]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
-      },
-      // Who the تحضير and الوصول times belong to.
-      responder(make) {
-        const only = this.s.stations.length === 1 ? this.s.stations[0].name : "";
-        const name = this.unit ? (A.store("dir").homeStation || {})[this.unit] : only;
-        if (!name) return null;
-        let st = this.s.stations.find((x) => x.name === name);
-        if (!st && make) {
-          this.s.stations.push({ name, prepared: false, arrived: false, preparedAt: "", arrivedAt: "", source: "party", units: [] });
-          st = this.s.stations[this.s.stations.length - 1];
-        }
-        if (!this.unit || this.unit === name) return { st, x: st };
-        let x = st && this.unitOf(st, this.unit);
-        if (!x && make) {
-          st.units.push({ code: this.unit, prepared: false, arrived: false, preparedAt: "", arrivedAt: "" });
-          x = this.unitOf(st, this.unit); this.rememberUnit(name, this.unit);
-        }
-        return { st, x };
-      },
       // on = it happened; at = when, empty if not known.
       cells() {
-        const s = this.s, out = [], party = s.responses.findIndex((v, i) => s.requested[i] && v === "responded");
+        const s = this.s, out = [], party = s.responses.findIndex((v, i) => s.requested[i] && s.requested[i] !== OPS && v === "responded");
         out.push({ key: "call", name: "النداء", on: !!s.manual, at: s.manual ? s.time.slice(0, 5) : "" });
-        if (this.usesRequested() && s.type !== "violation") out.push({ key: "ack", name: "الاستلام", off: !this.reqList().length, on: party >= 0, at: party < 0 ? "" : this.when(s.responsesAt[party]) });
+        if (this.usesRequested() && s.type !== "violation" && this.others().length) out.push({ key: "ack", name: "الاستلام", on: party >= 0, at: party < 0 ? "" : this.when(s.responsesAt[party]) });
         if (s.type !== "incident") return out;
-        const r = this.responder(), x = r && r.x;
-        out.push({ key: "prepared", name: "التحضير", off: !r, on: !!(x && x.prepared), at: x ? this.when(x.preparedAt) : "" });
-        out.push({ key: "arrived", name: "الوصول", off: !r, on: !!(x && x.arrived), at: x ? this.when(x.arrivedAt) : "" });
+        const called = this.plain().filter((x) => x.prepared);
+        out.push({ key: "prepared", name: "التحضير", off: !this.plain().length, on: !!called.length, at: called.length ? this.when(called[0].preparedAt) : "" });
+        for (const x of this.plain()) if (x.arrived) out.push({ key: "arrived|" + x.name, name: "وصول " + x.name.replace("محطة ", ""), on: true, at: this.when(x.arrivedAt) });
         out.push({ key: "closed", name: "الإغلاق", on: s.status === "مغلق", at: s.status === "مغلق" ? this.when(s.statusAt) : "" });
         return out;
       },
+      // Stations handled as a whole; one with named units keeps its times on them.
+      plain() { return this.s.stations.filter((x) => !x.units.length); },
       // Writes one step; on=false takes it back, at="" means it happened at an unknown time.
       setCell(key, on, at) {
         const s = this.s;
@@ -484,17 +457,13 @@
         } else if (key === "closed") {
           s.status = on ? "مغلق" : "مفتوح"; s.statusAt = on ? at : "";
           if (!on) s.outcome = "";
+        } else if (key === "prepared") {
+          // All of them are called at once; correcting the time leaves out those taken off.
+          const all = this.plain(), called = all.filter((x) => x.prepared);
+          for (const x of called.length ? called : all) { x.prepared = on || x.arrived; x.preparedAt = on ? at : ""; }
         } else {
-          const { st, x } = this.responder(true);
-          x[key] = on; x[key + "At"] = on ? at : "";
-          if (key === "arrived" && on) x.prepared = true;
-          if (key === "prepared" && !on && x.arrived) x.prepared = true;
-          if (x !== st) {
-            if (!x.prepared) st.units = st.units.filter((u) => u !== x && u.code !== x.code);
-            // the station follows its units, and so do its times
-            st.prepared = st.units.some((u) => u.prepared); st.arrived = st.units.some((u) => u.arrived);
-            st.preparedAt = ""; st.arrivedAt = "";
-          }
+          const x = s.stations.find((y) => "arrived|" + y.name === key);
+          if (x) { x.arrived = on; x.arrivedAt = on ? at : ""; }
         }
       },
       // The last known time before this step.
@@ -512,7 +481,12 @@
         if (t.includes("+")) return hhmm(base + n);
         return n > 59 ? "" : hhmm(base + ((n - m + 60) % 60));
       },
-      cellText(c) { return this.typing.key === c.key ? this.typing.t : c.at ? this.hm(c.at).slice(0, 5) : c.on && c.key !== "call" ? "؟" : ""; },
+      cellText(c) { return this.typing.key === c.key ? this.typing.t : c.at ? this.hm(c.at).slice(0, 5) : ""; },
+      // What Enter takes in an empty cell: a stamp, or now while the call is live. ؟ = it happened, time not known.
+      cellHint(c) {
+        const m = this.moment(c.key);
+        return m ? m.slice(11, 16) : c.on ? "؟" : !c.off && !this.writtenLater() && ["call", "prepared"].includes(c.key) ? "الآن" : "";
+      },
       cellInput(key, el) {
         const t = latin(el.value).trim(), d = t.replace(/\D/g, ""), n = Number(d);
         this.typing = { key, t: el.value }; this.badCell = "";
@@ -532,7 +506,8 @@
       cellEnter(key) {
         const c = this.cells().find((x) => x.key === key), m = this.moment(key);
         if (this.typing.key === key) { if (!this.commitCell(key)) return; }
-        else if (!c.on && m) this.useMoment(key, m);
+        else if (!c.at && m) this.useMoment(key, m);
+        else if (!c.on && key === "prepared" && !this.writtenLater()) this.setCell(key, true, this.nowTS());
         this.nextCell(key);
       },
       nextCell(key, d = 1) {
@@ -542,7 +517,7 @@
         while (all[i] && all[i].off) i += d;
         if (all[i]) this.focusCell(all[i].key); else if (d > 0) this.finish();
       },
-      focusCell(key) { this.$nextTick(() => { const el = this._root.querySelector(`[data-cell="${key}"]`); if (el) { el.focus(); el.select(); } }); },
+      focusCell(key) { this.$nextTick(() => { const el = this._root.querySelector(`[data-cell="${CSS.escape(key)}"]`); if (el) { el.focus(); el.select(); } }); },
       // After the last time: how it ended, then save.
       finish() {
         this.$nextTick(() => {
@@ -567,7 +542,7 @@
         let last = "", i = 0;
         for (const c of this.cells()) {
           if (c.off) continue;
-          if (c.on) { if (c.at) last = c.key === "call" ? this.s.date + " " + c.at : this.dayOf(c.at) + " " + this.hm(c.at).slice(0, 5); continue; }
+          if (c.at) { last = c.key === "call" ? this.s.date + " " + c.at : this.dayOf(c.at) + " " + this.hm(c.at).slice(0, 5); continue; }
           const left = free.slice(i).filter((m) => m.slice(0, 16) >= last);
           if (!left.length) break;
           const n = c.key === this.inCell ? ((this.momentAt % left.length) + left.length) % left.length : 0;
@@ -593,18 +568,30 @@
       // ── transcript (structured events) ──
       nowTS() { const c = A.store("clock"); return c.date + " " + c.time; },
 
-      // Calls are mostly written up after they end. Every step remembers when it
-      // was tapped ("YYYY-MM-DD HH:MM:SS"), which is when it happened only if the
-      // call is being logged live; otherwise the operator types the time
-      // ("HH:MM", or "YYYY-MM-DD HH:MM") or leaves it empty = not known.
+      // A new call is logged live: a tap records the time it was made
+      // ("YYYY-MM-DD HH:MM:SS"). Once the call is given an earlier time, or the
+      // operator says it happened before, taps no longer tell the time; it is
+      // typed ("HH:MM", or "YYYY-MM-DD HH:MM") or left empty = not known.
       looksFinished() { return this.s.type === "incident" && (this.s.status === "مغلق" || this.s.stations.some((x) => x.arrived)); },
       writtenLater() {
         const s = this.s;
         if (s.id || s.live) return false;
-        if (this.looksFinished()) return true;
+        if (this.later) return true;
         const c = clockAt(new Date(s.startedAt * 1000));
         return s.manual && wall(c.date, c.time) - wall(s.date, s.time) >= LATE_MS;
       },
+      setLater(on) { this.later = on; this.s.live = !on; this.asking = false; if (on && !this.s.manual) this.focusCell("call"); },
+      // A finished incident entered in one go was probably written up afterwards:
+      // ask once, so that it does not silently get the time of typing.
+      guard(e) {
+        const s = this.s;
+        if (s.id || s.manual || s.live || this.later || !this.looksFinished()) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (Date.now() / 1000 - s.startedAt > 600) return this.saveLive();
+        this.asking = true;
+        setTimeout(() => { const b = this._root.querySelector("[data-ask] button"); if (b) b.focus(); }, 40); // once it is shown
+      },
+      saveLive() { this.asking = false; this.s.live = true; this.$nextTick(() => this._root.requestSubmit()); },
       when(at) { return at && at.length === 19 && this.writtenLater() ? "" : at || ""; },
       hm(at) { return at.length > 5 && /^\d{4}-/.test(at) ? at.slice(11, 16) : at; },
       badTime(at) { return !!at && !/^(\d{4}-\d\d-\d\d )?\d\d:\d\d(:\d\d)?$/.test(at); },
@@ -656,8 +643,16 @@
           if (!r || v === "pending" || saved["party|" + r] === v) return;
           add("party|" + r, v === "responded" ? "أكد " + r + " استلام النداء" : "لم يستجب " + r + " للنداء", s.responsesAt, i);
         });
+        // stations called together are one line with one time
+        const called = {};
+        if (s.type === "incident") for (const x of this.plain()) if (x.prepared && !saved[`prepared|${x.name}|`]) (called[this.when(x.preparedAt)] ||= []).push(x);
+        for (const at in called) {
+          const all = called[at];
+          out.push({ key: "prepared|" + all[0].name, text: "تم تحضير " + all.map((x) => x.name).join("، "), at, set: (v) => all.forEach((x) => (x.preparedAt = v)), timed: true, kind: "ghost" });
+        }
         if (s.type === "incident") for (const st of s.stations) {
           for (const [step, verb] of [["prepared", "تم تحضير "], ["arrived", "تم وصول "]]) {
+            if (step === "prepared" && !st.units.length) continue;
             const units = st.units.filter((u) => u[step] && !saved[`${step}|${st.name}|${u.code}`]);
             for (const u of units) add(`${step}|${st.name}|${u.code}`, `${verb}${u.code} (${st.name})`, u, step + "At");
             if (st[step] && !units.length && !saved[`${step}|${st.name}|`]) add(`${step}|${st.name}|`, verb + st.name, st, step + "At");
@@ -684,9 +679,15 @@
         for (const e of this.s.events) {
           const ed = edits[e.id];
           if (ed && ed.delete) continue;
-          const own = e.kind !== "note" || e.userId === this.user;
-          out.push({ key: "e" + e.id, id: e.id, text: ed ? ed.text : e.text, user: e.user,
-                     at: e.id in times ? times[e.id] : e.known ? e.at : "", set: (v) => this.editTime(e, v), timed: own && e.kind !== "received",
+          const own = e.kind !== "note" || e.userId === this.user, now = e.id in times ? times[e.id] : e.known ? e.at : "", last = out[out.length - 1];
+          const together = e.kind === "station_prepared" && !e.contact ? [e] : null;
+          if (together && last && last.together && last.at === now) {
+            const all = last.together; all.push(e);
+            last.text += "، " + e.station; last.set = (v) => all.forEach((x) => this.editTime(x, v));
+            continue;
+          }
+          out.push({ key: "e" + e.id, id: e.id, together, text: ed ? ed.text : e.text, user: e.user,
+                     at: now, set: (v) => this.editTime(e, v), timed: own && e.kind !== "received",
                      kind: e.kind === "note" ? "op" : e.kind === "closed" ? "close" : e.kind.startsWith("station") ? "unit" : "system",
                      editable: e.kind === "note" && own });
         }
@@ -711,7 +712,7 @@
 
       // ── units (CAD status cycle) ──
       unitState(st) { return st.arrived ? 2 : st.prepared ? 1 : 0; },
-      unitTitle(st) { return ["مطلوب — اضغط عند التحضير", "تم التحضير — اضغط عند الوصول", "تم الوصول — اضغط للتصفير"][this.unitState(st)] + " (الزر الأيمن للرجوع)"; },
+      unitTitle(st) { return ["اضغط عند التحضير", "تم التحضير — اضغط عند الوصول", "تم الوصول — اضغط للتراجع"][this.unitState(st)] + " (الزر الأيمن للرجوع)"; },
       pulse(el) { el.classList.remove("pulse"); void el.offsetWidth; el.classList.add("pulse"); },
       // One place moves a station or a unit between required (0), prepared (1) and arrived (2).
       setStage(x, n) {
@@ -720,7 +721,9 @@
         if (n < 1) x.preparedAt = ""; else if (was < 1) x.preparedAt = this.nowTS();
         if (n < 2) x.arrivedAt = ""; else if (was < 2) x.arrivedAt = this.nowTS();
       },
-      cycle(st, el) { this.setStage(st, (this.unitState(st) + 1) % 3); this.pulse(el); },
+      callAll() { for (const st of this.s.stations) if (!this.unitState(st)) this.setStage(st, 1); if (this.writtenLater()) this.focusCell("prepared"); },
+      // ✕: it was not called after all, or an added one does not belong here.
+      uncall(st, i) { if (this.unitState(st)) { st.units = []; this.setStage(st, 0); } else this.s.stations.splice(i, 1); },
       back(st, el) { const n = this.unitState(st); if (!n) return; this.setStage(st, n - 1); this.pulse(el); },
       unitSummary() { const n = this.s.stations.length, a = this.s.stations.filter((x) => x.arrived).length; return `${a}/${n} وصلت`; },
 
@@ -735,10 +738,13 @@
         const rank = (c) => { const i = recent.indexOf(c); return i < 0 ? 99 : i; };
         return all.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, "ar", { numeric: true }));
       },
+      hasUnits(name) { const home = A.store("dir").homeStation || {}; return Object.keys(home).some((c) => home[c] === name && c !== name); },
+      openUnits(st) { this.unitQ = ""; this.unitsFor = this.unitsFor === st.name ? "" : st.name; },
       tapStation(st, el) {
-        if (!this.stationUnits(st.name).length && !this.unitQ) return this.cycle(st, el);
-        this.unitQ = "";
-        this.unitsFor = this.unitsFor === st.name ? "" : st.name;
+        if (st.units.length) return this.openUnits(st);
+        const n = this.unitState(st) === 1 ? 2 : 1;
+        this.setStage(st, n); this.pulse(el);
+        if (!this.s.id && this.writtenLater()) this.focusCell(n === 2 ? "arrived|" + st.name : "prepared");
       },
       unitOf(st, code) { return (st.units || []).find((u) => u.code === code); },
       syncStation(st) {
@@ -840,7 +846,7 @@
 
       // ── draft (kept locally, offered back on the next new call) ──
       isBlank() {
-        return !this.s.id && !this.s.callerCode && !this.s.caseCode && !this.s.newNotes.length && !this.s.requested.filter(Boolean).length;
+        return !this.s.id && !this.s.callerCode && !this.s.caseCode && !this.s.newNotes.length && !this.others().length;
       },
       blank() {
         const ck = A.store("clock");
@@ -852,7 +858,7 @@
       },
       clearForm() {
         if (!this.isBlank() && !confirm("مسح كل ما كُتب في هذا النداء؟")) return;
-        this.s = this.blank(); this.unit = ""; this.used = []; this.typing = { key: "", t: "" }; store.del("tetra.draft");
+        this.s = this.blank(); this.fillOps(); this.later = this.asking = false; this.used = []; this.typing = { key: "", t: "" }; store.del("tetra.draft");
       },
       saveDraft() { if (this.s.id) return; if (this.isBlank()) store.del("tetra.draft"); else store.set("tetra.draft", this.s); },
       restoreDraft() { const d = store.get("tetra.draft"); if (d) { this.s = { ...this.blank(), ...d, id: 0 }; this.normalize(); } this.draftOffer = false; },

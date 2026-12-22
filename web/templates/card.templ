@@ -84,7 +84,7 @@ templ Card(f calls.Full, audit []gen.ListAuditRow) {
 			<section class="mt-5">
 				<h2 class="mb-2 font-sign font-semibold">سجل النداء</h2>
 				<div class="rounded-[0.5rem] bg-[#f6f7f4] p-3 text-sm leading-relaxed">
-					for _, e := range f.Events {
+					for _, e := range together(f.Events) {
 						<p class="flex gap-2"><span class="num shrink-0 text-[#75828a]">{ eventClock(e) }</span><span>{ e.Text }</span></p>
 					}
 				</div>
@@ -132,6 +132,21 @@ func cardPlace(c calls.Call) string {
 		return c.PlaceLabel + c.Site
 	}
 	return c.PlaceLabel + " · " + c.Site
+}
+
+// together puts stations called at the same time on one line.
+func together(events []calls.Event) []calls.Event {
+	var out []calls.Event
+	for _, e := range events {
+		if n := len(out) - 1; n >= 0 && e.Kind == "station_prepared" && e.ContactCode == "" {
+			if p := &out[n]; p.Kind == e.Kind && p.ContactCode == "" && p.TimeKnown == e.TimeKnown && (!e.TimeKnown || p.At == e.At) {
+				p.Text += "، " + e.Station
+				continue
+			}
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 func eventClock(e calls.Event) string {

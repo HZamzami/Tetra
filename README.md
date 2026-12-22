@@ -45,17 +45,25 @@ A whole incident can be entered without the mouse. Enter moves to the next field
 
 | Field | Type | Meaning |
 |---|---|---|
-| Caller, requested | `س1` | سلامة 1. An empty field lists the latest picks first |
+| Caller | `س1` | سلامة 1. `ع` is عمليات كدانة |
+| Requested | | Filled in with عمليات كدانة for incidents and requests; click ✕ to call someone else |
 | Code | `91` | 9.1 |
 | Level | `1`, `5`, `0` | ضعيف, متوسط, مرتفع; or the first letter |
 | Place | `17/404` | A hasty Enter takes it only when exactly one place has that number |
-| Times | `1642 43 45 58 1720` | A full time, then minutes only: `43` is the next :43. The row moves on by itself |
+| Times | Enter | Takes what the box offers: «الآن», or a time stamped with F9 |
+| | `1642 43 1720` | A full time, then minutes only: `43` is the next :43. The row moves on by itself |
 | | `+3` · `-` | Three minutes later · it happened, time not known |
 | Outcome | `1`–`5` | As numbered on the buttons |
 
-**F9** stamps the current time while the radio is talking. When the call is written up, the empty cells offer those stamps in order: Enter accepts, ↑ ↓ try another. Stamps stay on that PC for 12 hours. Inside a time cell, F9 writes the time now.
+**الجهات.** One Enter in «التحضير», or «تحضير الكل», records all the stations linked to the code as called at the same time. ✕ takes one off. Tap a station when it arrives (optional); tap again to undo. ⋯ names a unit. The linked stations are set per code in الإدارة.
+
+**مباشر.** A new call is live: each step gets the time it was entered. Giving the call a time more than five minutes back, or pressing «مباشر», marks it as written up later, and times are typed or left empty. A finished incident entered within ten minutes without a call time is asked about once: «هل حدث هذا كله الآن؟».
+
+**F9** stamps the current time while the radio is talking. The empty cells offer the stamps in order: Enter accepts, ↑ ↓ try another. Stamps stay on that PC for 12 hours. Inside a time cell, F9 writes the time now.
 
 The minutes 00–23 need Enter or Space, because they could also start a full time such as `1720`.
+
+**Shift handover.** The open list shows every shift's open calls; those left by an earlier shift are counted at the top and marked «وردية سابقة».
 
 ## Database and Power BI
 

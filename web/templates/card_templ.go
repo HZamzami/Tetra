@@ -409,7 +409,7 @@ func Card(f calls.Full, audit []gen.ListAuditRow) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			for _, e := range f.Events {
+			for _, e := range together(f.Events) {
 				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "<p class=\"flex gap-2\"><span class=\"num shrink-0 text-[#75828a]\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
@@ -568,6 +568,21 @@ func cardPlace(c calls.Call) string {
 		return c.PlaceLabel + c.Site
 	}
 	return c.PlaceLabel + " · " + c.Site
+}
+
+// together puts stations called at the same time on one line.
+func together(events []calls.Event) []calls.Event {
+	var out []calls.Event
+	for _, e := range events {
+		if n := len(out) - 1; n >= 0 && e.Kind == "station_prepared" && e.ContactCode == "" {
+			if p := &out[n]; p.Kind == e.Kind && p.ContactCode == "" && p.TimeKnown == e.TimeKnown && (!e.TimeKnown || p.At == e.At) {
+				p.Text += "، " + e.Station
+				continue
+			}
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 func eventClock(e calls.Event) string {
