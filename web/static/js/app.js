@@ -87,6 +87,7 @@
 
     A.store("card", {
       img: "", lat: "", lng: "",
+      now: () => new Date().toLocaleString("sv-SE", { timeZone: "Asia/Riyadh" }).slice(0, 16),
       photo(e) {
         const f = e.target.files && e.target.files[0];
         if (!f) return;
