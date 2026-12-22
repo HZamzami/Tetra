@@ -136,6 +136,19 @@ templ CallList(rows []calls.Call, counts map[string]int64, recentAfter, shiftSta
 	@Counts(counts)
 }
 
+// SimilarCalls lists open calls that may report the same thing, by reason.
+templ SimilarCalls(groups []calls.SimilarGroup) {
+	if len(groups) == 0 {
+		<p class="px-3 text-[0.82rem] text-ink-3">لا يوجد</p>
+	}
+	for _, g := range groups {
+		<p class={ "px-3 py-1 text-[0.78rem] font-semibold", templ.KV("bg-warn-soft", g.SamePlace), templ.KV("text-ink-3", !g.SamePlace) }>{ g.Why }</p>
+		for _, c := range g.Calls {
+			@callRow(c, false, false)
+		}
+	}
+}
+
 templ Counts(counts map[string]int64) {
 	<span id="count-open" hx-swap-oob="true" class="num min-w-6 rounded-full bg-ink px-1.5 text-center text-xs font-bold text-surface">{ Itoa(counts["open"]) }</span>
 	<span id="count-closed" hx-swap-oob="true" class="num min-w-6 rounded-full bg-surface-2 px-1.5 text-center text-xs text-ink-2">{ Itoa(counts["closed"]) }</span>

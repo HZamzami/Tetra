@@ -290,6 +290,19 @@ func (s *Server) callList(w http.ResponseWriter, r *http.Request) {
 	render(w, r, http.StatusOK, views.CallList(rows, counts, clock.TS(now.Add(-8*time.Second)), clock.TS(shift.StartedAt(s.Dir.Shifts(), now.In(clock.Loc)))))
 }
 
+// callSimilar lists open calls that may be the same incident as the one on the form.
+func (s *Server) callSimilar(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	id, _ := strconv.ParseInt(q.Get("id"), 10, 64)
+	place, _ := strconv.ParseInt(q.Get("place"), 10, 64)
+	groups, err := s.Calls.Similar(r.Context(), id, place, q.Get("code"), q.Get("caller"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	render(w, r, http.StatusOK, views.SimilarCalls(groups))
+}
+
 // counts returns badge numbers and the unit board (latest status per call-sign, 24h).
 func (s *Server) counts(r *http.Request) (map[string]int64, []views.UnitEntry, error) {
 	ctx := r.Context()

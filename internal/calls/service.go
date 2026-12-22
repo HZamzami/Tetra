@@ -825,7 +825,11 @@ func (s *Service) UnitBoard(ctx context.Context, window time.Duration) ([]UnitSt
 func diffSummary(p Full, in Input, officer string, fixes []timeFix) string {
 	var ch []string
 	cmp := func(label, a, b string) {
-		if a != b {
+		switch a {
+		case b:
+		case "":
+			ch = append(ch, label+": "+b)
+		default:
 			ch = append(ch, label+": "+a+" ← "+b)
 		}
 	}
@@ -838,8 +842,8 @@ func diffSummary(p Full, in Input, officer string, fixes []timeFix) string {
 	cmp("النتيجة", OutcomeLabel(p.Outcome), OutcomeLabel(in.Outcome))
 	cmp("حالة البلاغ", p.Status, in.Status)
 	cmp("المطلوب", p.RequestedCode, strings.Join(in.Requested, " | "))
-	cmp("الطالب", p.CallerCode, in.CallerCode)
-	cmp("رقم مالك", p.MalikRef, strings.TrimSpace(in.MalikRef))
+	cmp("المتصل", p.CallerCode, in.CallerCode)
+	cmp("رقم بلاغ مالك", p.MalikRef, strings.TrimSpace(in.MalikRef))
 	cmp("وقت النداء", p.CalledAt, in.Date+" "+in.Time)
 	for _, f := range fixes {
 		ch = append(ch, f.String())

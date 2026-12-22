@@ -255,12 +255,13 @@ func readCode(r *http.Request) directory.CaseCodeInput {
 		Code: r.FormValue("code"), Description: r.FormValue("description"),
 		RiskText: r.FormValue("risk_options"), DefaultText: strings.TrimSpace(r.FormValue("default_log")),
 		Stations: map[string]string{"منى": r.FormValue("st_mina"), "مزدلفة": r.FormValue("st_muzdalifa"), "عرفات": r.FormValue("st_arafat")},
-		Active:   r.FormValue("active") != "", Sort: 100000,
+		Active:   r.FormValue("active") != "",
 	}
 }
 
 func (s *Server) saveCode(w http.ResponseWriter, r *http.Request, id int64) {
 	in := readCode(r)
+	in.Sort = directory.SortFor(s.Dir.AllCodes(), in.CallType, in.Code)
 	err := s.DB.Tx(r.Context(), func(q *gen.Queries) error {
 		locs, err := directory.LocationIDs(r.Context(), q)
 		if err != nil {

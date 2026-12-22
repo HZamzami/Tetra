@@ -80,6 +80,7 @@ func (s *Server) Routes() http.Handler {
 	app.Handle("POST /acting-for", user(s.actingFor))
 	app.Handle("GET /calls", user(s.callList))
 	app.Handle("GET /calls/new", user(s.callNew))
+	app.Handle("GET /calls/similar", user(s.callSimilar))
 	app.Handle("POST /calls", user(s.callSave))
 	app.Handle("GET /calls/{id}/edit", user(s.callEdit))
 	app.Handle("PUT /calls/{id}", user(s.callSave))

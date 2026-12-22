@@ -782,15 +782,13 @@
         catch { A.store("toasts").push(p, "info"); }
       },
       loadDups() {
-        const q = this.s.callerCode || this.s.caseCode;
-        const id = this.s.id;
+        const { id, placeId, caseCode, callerCode } = this.s;
         clearTimeout(this._dupTimer);
-        if (!q || !this.$refs.dups) return;
+        if (!(placeId || caseCode || callerCode) || !this.$refs.dups) return;
         this._dupTimer = setTimeout(() => {
           if (!this.$refs.dups || !this.$refs.dups.offsetParent) return;
-          htmx.ajax("GET", "/calls?tab=open&q=" + encodeURIComponent(q), { target: this.$refs.dups, swap: "innerHTML" })
+          htmx.ajax("GET", "/calls/similar?" + new URLSearchParams({ id, place: placeId || 0, code: caseCode, caller: callerCode }), { target: this.$refs.dups, swap: "innerHTML" })
             .then(() => {
-              const own = this.$refs.dups.querySelector(`[data-id="${id}"]`); if (own) own.remove();
               if (this.s.type !== "incident") return;
               // "مكرر": this call reports the same incident as that one (outcome = duplicate).
               this.$refs.dups.querySelectorAll("[data-id]").forEach((row) => {

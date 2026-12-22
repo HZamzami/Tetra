@@ -527,7 +527,7 @@ templ contextColumn(vm FormVM) {
 			<p class="ctx-k" x-text="code ? (typeName(code.t) + (code.cat ? ' · ' + code.cat : '')) : ''"></p>
 			<p class="mt-1 flex items-baseline gap-2"><span class="num font-sign text-xl font-bold" x-text="s.caseCode"></span><span class="text-[0.88rem] font-semibold" x-text="code ? code.d : ''"></span></p>
 		</div>
-		<div class="ctx-card" x-show="s.callerCode || s.caseCode">
+		<div class="ctx-card" x-show="s.callerCode || s.caseCode || s.placeId">
 			<p class="ctx-k mb-1">نداءات مفتوحة مشابهة</p>
 			<div x-ref="dups" class="-mx-3 max-h-80 overflow-y-auto text-[0.9rem]" x-effect="loadDups()"></div>
 		</div>

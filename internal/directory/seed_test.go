@@ -124,3 +124,17 @@ func TestClassify(t *testing.T) {
 		t.Errorf("external/station: %+v %+v", cs[4], cs[5])
 	}
 }
+
+func TestSortFor(t *testing.T) {
+	codes := []CaseCode{
+		{Type: "incident", Code: "4.8", Sort: 22}, {Type: "incident", Code: "5.1", Sort: 23},
+		{Type: "incident", Code: "7.9", Sort: 40}, {Type: "incident", Code: "7.10", Sort: 41},
+		{Type: "incident", Code: "11.4", Sort: 63}, {Type: "unit_status", Code: "4.8", Sort: 80},
+		{Type: "unit_status", Code: "دخول", Sort: 81},
+	}
+	for code, want := range map[string]int64{"4.9": 22, "7.11": 41, "7.9": 40, "12.1": 63, "1.1": 100000, "خروج": 100000} {
+		if got := SortFor(codes, "incident", code); got != want {
+			t.Errorf("SortFor(%s) = %d, want %d", code, got, want)
+		}
+	}
+}

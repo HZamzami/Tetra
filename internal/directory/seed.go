@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strconv"
 	"strings"
 
 	"github.com/HZamzami/tetra/internal/clock"
@@ -69,6 +70,41 @@ type CaseCodeInput struct {
 	Stations                                                          map[string]string // location name → "a/b/c"
 	Active                                                            bool
 	Sort                                                              int64
+}
+
+// SortFor places a new code after the one it follows by number (4.9 after 4.8,
+// 7.10 after 7.9). Codes with the same sort are listed by id, so it takes that
+// code's own. A code that is not a number goes last.
+func SortFor(codes []CaseCode, callType, code string) int64 {
+	const last = 100000
+	major, minor, ok := codeNumber(code)
+	if !ok {
+		return last
+	}
+	sort, a, b := int64(last), -1, -1
+	for _, c := range codes {
+		x, y, ok := codeNumber(c.Code)
+		if !ok || c.Type != callType || x > major || (x == major && y > minor) || x < a || (x == a && y < b) {
+			continue
+		}
+		sort, a, b = c.Sort, x, y
+	}
+	return sort
+}
+
+// codeNumber splits "7.10" into 7 and 10.
+func codeNumber(code string) (major, minor int, ok bool) {
+	x, y, _ := strings.Cut(strings.TrimSpace(code), ".")
+	major, err := strconv.Atoi(x)
+	if err != nil {
+		return 0, 0, false
+	}
+	if y != "" {
+		if minor, err = strconv.Atoi(y); err != nil {
+			return 0, 0, false
+		}
+	}
+	return major, minor, true
 }
 
 // SaveCaseCode creates (id == 0) or updates a code and rewrites its normalized
