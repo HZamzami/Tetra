@@ -39,6 +39,24 @@ The host needs only Docker. Go, templ, sqlc, air and Tailwind live in the dev im
 - **Keyboard:** F2–F8 choose the call type; Enter moves to the next field; Ctrl+Enter saves; Alt+1–3 sets the مشعر; Alt+4–7 sets the risk; Alt+N starts a new call; `/` searches. Hold Alt to see the key tips.
 - **AI** (field extraction, voice dictation) is off. `internal/ai` holds the interfaces. To add a provider, implement them and set `AI_PROVIDER` and `AI_API_KEY` on the server; keys never reach the browser.
 
+## Entering calls fast
+
+A whole incident can be entered without the mouse. Enter moves to the next field, and the cursor returns to the caller after saving.
+
+| Field | Type | Meaning |
+|---|---|---|
+| Caller, requested | `س1` | سلامة 1. An empty field lists the latest picks first |
+| Code | `91` | 9.1 |
+| Level | `1`, `5`, `0` | ضعيف, متوسط, مرتفع; or the first letter |
+| Place | `17/404` | A hasty Enter takes it only when exactly one place has that number |
+| Times | `1642 43 45 58 1720` | A full time, then minutes only: `43` is the next :43. The row moves on by itself |
+| | `+3` · `-` | Three minutes later · it happened, time not known |
+| Outcome | `1`–`5` | As numbered on the buttons |
+
+**F9** stamps the current time while the radio is talking. When the call is written up, the empty cells offer those stamps in order: Enter accepts, ↑ ↓ try another. Stamps stay on that PC for 12 hours. Inside a time cell, F9 writes the time now.
+
+The minutes 00–23 need Enter or Space, because they could also start a full time such as `1720`.
+
 ## Database and Power BI
 
 SQLite file: `/data/tetra.db` in production (the `app_data` volume) and `devdata/tetra.db` in dev. The schema is in `internal/db/migrations/0001_init.sql`, and the reporting views are in `0002_bi_views.sql`.

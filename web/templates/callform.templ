@@ -32,6 +32,9 @@ templ CallForm(vm FormVM) {
 		<div class="call-col flex min-w-0 flex-1 flex-col">
 			@incidentLine(vm)
 			@unitsStrip()
+			if vm.IsNew() {
+				@timesRow()
+			}
 			@transcript(vm)
 			@statusBar(vm)
 		</div>
@@ -95,7 +98,7 @@ templ incidentLine(vm FormVM) {
 				</span>
 			</template>
 			<!-- code: buttons when the type has few codes, picker otherwise -->
-			<div class="seg" data-flow="code" role="group" x-show="fewCodes()" x-cloak>
+			<div class="seg" data-flow="code" role="group" x-show="fewCodes()" x-cloak @keydown="rowArrows($event)">
 				<template x-for="c in codesOfType()" :key="c.c">
 					<button type="button" class="seg-opt" :aria-pressed="s.caseCode === c.c" @click="pickCode(c.c)" :title="c.d" x-text="c.c === c.d || c.c.length > 6 ? c.c : c.c + ' · ' + c.d"></button>
 				</template>
@@ -116,9 +119,9 @@ templ incidentLine(vm FormVM) {
 					@placePicker()
 				</span>
 			</template>
-			<div class="seg" data-flow="risk" role="group" aria-label="مستوى الخطورة (Alt+4..7)" x-show="risks().length" x-cloak>
+			<div class="seg" data-flow="risk" role="group" aria-label="مستوى الخطورة (Alt+4..7)" x-show="risks().length" x-cloak @keydown="riskKey($event); rowArrows($event)">
 				<template x-for="r in risks()" :key="r">
-					<button type="button" class="seg-opt" :class="riskTone(r)" :aria-pressed="s.level === r" @click="s.level = r; focusLine()"><span class="dot"></span><span x-text="r"></span><span class="kbd kbd-tip" x-text="'Alt+' + (risks().indexOf(r) + 4)"></span></button>
+					<button type="button" class="seg-opt" :class="riskTone(r)" :aria-pressed="s.level === r" @click="setRisk(r)"><span class="dot"></span><span x-text="r"></span><span class="kbd kbd-tip" x-text="'Alt+' + (risks().indexOf(r) + 4)"></span></button>
 				</template>
 			</div>
 			<div class="ms-auto flex flex-wrap items-center gap-1.5">
@@ -199,6 +202,53 @@ templ unitsStrip() {
 	</section>
 }
 
+// timesRow: when it all happened, on one line and without the mouse. The cells
+// and the log below show the same times.
+templ timesRow() {
+	<section class="flex flex-wrap items-end gap-x-3 gap-y-2 border-b border-line px-6 py-2.5" aria-label="أوقات النداء">
+		<div class="w-[14rem] shrink-0" data-flow="unit" x-show="s.type === 'incident'">
+			<p class="mb-0.5 text-[0.72rem] font-semibold text-ink-3">من استجاب؟</p>
+			<div x-data="picker('units', 'رمز الوحدة')" x-modelable="value" x-model="unit">
+				@pickerBody()
+			</div>
+		</div>
+		<div class="flex items-end gap-1.5">
+			<template x-for="c in cells()" :key="c.key">
+				<label class="block" :class="c.off && 'opacity-40'">
+					<span class="mb-0.5 block text-center text-[0.72rem] font-semibold text-ink-3" x-text="c.name"></span>
+					<input
+						class="field num w-[4.4rem] px-1 text-center font-semibold placeholder:font-normal placeholder:text-gold-deep"
+						inputmode="numeric"
+						autocomplete="off"
+						:data-cell="c.key"
+						:disabled="!!c.off"
+						:value="cellText(c)"
+						:placeholder="moment(c.key).slice(11, 16)"
+						:title="c.off ? 'اختر من استجاب أولًا' : '1642 وقت كامل · 43 دقيقة بعد ما قبله · +3 بعد ثلاث دقائق · - حدث ولا يُعرف وقته'"
+						:aria-label="'وقت ' + c.name"
+						:aria-invalid="badCell === c.key || badTime(c.at) || (c.key !== 'call' && notYet(c.at))"
+						@focus="inCell = c.key; momentAt = 0; $el.select()"
+						@input="cellInput(c.key, $el)"
+						@blur="commitCell(c.key)"
+						@keydown.enter.prevent="cellEnter(c.key)"
+						@keydown.space.prevent="cellEnter(c.key)"
+						@keydown.left.prevent="commitCell(c.key) && nextCell(c.key)"
+						@keydown.right.prevent="commitCell(c.key) && nextCell(c.key, -1)"
+						@keydown.down.prevent="momentAt++"
+						@keydown.up.prevent="momentAt--"
+					/>
+				</label>
+			</template>
+		</div>
+		<div class="ms-auto flex flex-wrap items-center justify-end gap-1.5">
+			<template x-for="m in freeMoments().slice(-6)" :key="m">
+				<span class="chip num gap-1" :title="'وقت مختوم ' + m"><span x-text="m.slice(11, 16)"></span><button type="button" class="text-ink-3 hover:text-alarm" @click="$store.moments.drop([m])" aria-label="حذف الوقت">✕</button></span>
+			</template>
+			<button type="button" class="btn btn-sm" @click="$store.moments.add()" title="اضغط F9 لحظة النداء، ثم اقبل الوقت بمفتاح Enter حين تكتبه">ختم الوقت <span class="kbd">F9</span></button>
+		</div>
+	</section>
+}
+
 // transcript: the call log, rendered from structured events.
 templ transcript(vm FormVM) {
 	<section class="call-log flex flex-1 flex-col bg-bg" aria-label="سجل النداء">
@@ -216,8 +266,8 @@ templ transcript(vm FormVM) {
 				<button type="button" class="chip" x-show="s.type === 'incident' || s.type === 'request'" @click="requestPresence()">طلب الحضور</button>
 			</div>
 		</div>
-		<div class="mx-6 mt-3 flex items-center gap-2 rounded-[var(--radius-field)] bg-warn-soft px-3 py-1.5 text-[0.85rem]" x-show="!s.id && looksFinished()" x-cloak>
-			<span class="flex-1" x-show="!s.live"><b class="font-semibold" x-show="!s.manual">اكتب وقت النداء أعلاه.</b> اكتب في السجل أوقات ما حدث، واترك ما لا تعرفه فارغًا.</span>
+		<div class="mx-6 mt-3 flex items-center gap-2 rounded-[var(--radius-field)] bg-warn-soft px-3 py-1.5 text-[0.85rem]" x-show="!s.id && looksFinished() && (s.live || cells().some((c) => (c.on ? !c.at : c.key === 'call')))" x-cloak>
+			<span class="flex-1" x-show="!s.live"><b class="font-semibold" x-show="!s.manual">اكتب وقت النداء.</b> اكتب أوقات ما حدث، واترك ما لا تعرفه فارغًا.</span>
 			<span class="flex-1" x-show="s.live">مباشر: وقت كل خطوة هو وقت الضغط عليها.</span>
 			<button type="button" class="btn btn-sm" @click="s.live = !s.live" x-text="s.live ? 'كُتب لاحقًا' : 'مباشر'" title="هل تسجّل النداء لحظة حدوثه؟"></button>
 		</div>
@@ -338,7 +388,7 @@ templ statusBar(vm FormVM) {
 // placePicker: the operator types a sign / toilet / building number and picks;
 // "غير مدرج" keeps the typed text when the place is not in the list.
 templ placePicker() {
-	<div class="relative flex items-center gap-1.5" @click.outside="placeOpen = false">
+	<div class="relative flex items-center gap-1.5" data-flow="place" @click.outside="placeOpen = false">
 		<template x-if="s.placeId && s.place">
 			<div class="field flex w-auto max-w-[26rem] items-center gap-2" :title="s.place.desc">
 				<span class="text-[0.78rem] font-semibold text-ink-3">الموقع</span>
@@ -358,7 +408,7 @@ templ placePicker() {
 					@focus="if (placeQ) placeOpen = true"
 					@keydown.down.prevent="placeMove(1)"
 					@keydown.up.prevent="placeMove(-1)"
-					@keydown.enter.prevent="placePick(placeHi)"
+					@keydown.enter.prevent="placeEnter()"
 					@keydown.escape="placeOpen = false"
 					role="combobox"
 					:aria-expanded="placeOpen"
@@ -404,9 +454,9 @@ templ unitsPopover() {
 // outcomeBar: how the incident ended + external agencies involved (incidents).
 templ outcomeBar(vm FormVM) {
 	<div class="flex flex-wrap items-center gap-1.5" x-show="s.type === 'incident'" x-cloak>
-		<div class="seg" role="group" aria-label="نتيجة البلاغ" x-show="s.status === 'مغلق' || s.outcome" :class="!s.outcome && s.status === 'مغلق' && 'ring-2 ring-alarm/40 rounded-[var(--radius-field)]'">
-			<template x-for="o in $store.dir.outcomes" :key="o.c">
-				<button type="button" class="seg-opt" :aria-pressed="s.outcome === o.c" @click="s.outcome = s.outcome === o.c ? '' : o.c" x-text="o.n"></button>
+		<div class="seg" role="group" aria-label="نتيجة البلاغ" data-flow="outcome" @keydown="outcomeKey($event); rowArrows($event)" x-show="s.status === 'مغلق' || s.outcome" :class="!s.outcome && s.status === 'مغلق' && 'ring-2 ring-alarm/40 rounded-[var(--radius-field)]'">
+			<template x-for="(o, i) in $store.dir.outcomes" :key="o.c">
+				<button type="button" class="seg-opt" :aria-pressed="s.outcome === o.c" @click="setOutcome(o.c)"><span class="num text-[0.72rem] opacity-60" x-text="i + 1"></span><span x-text="o.n"></span></button>
 			</template>
 		</div>
 		<label class="field flex w-[8.5rem] items-center gap-1" x-show="s.outcome === 'duplicate'" title="رقم النداء الأصلي">
@@ -548,7 +598,7 @@ templ pickerBody() {
 					@click="pick(i)"
 					role="option"
 				>
-					<template x-if="kind === 'contacts'">
+					<template x-if="kind !== 'codes'">
 						<span class="flex min-w-0 flex-1 items-center gap-3">
 							<span class="plate" :class="o.k" x-text="o.c"></span>
 							<span class="min-w-0 flex-1">

@@ -35,9 +35,27 @@
     const dir = raw ? JSON.parse(raw.textContent) : { contacts: [], codes: [], quick: [], shifts: [] };
     dir.contactMap = Object.fromEntries(dir.contacts.map((c) => [c.c, c]));
     dir.codeMap = Object.fromEntries(dir.codes.map((c) => [c.c, c]));
-    dir.contacts.forEach((c) => (c._f = fold(c.c + " " + c.n + " " + c.d)));
-    dir.codes.forEach((c) => (c._f = fold(c.c + " " + c.d + " " + c.t)));
+    const tight = (v) => fold(v).replace(/[\s.]/g, "");
+    const index = (c, text) => { c._f = fold(text); c._k = tight(c.c); c._n = /^(\D+?)(\d+)$/.exec(c._k); };
+    dir.contacts.forEach((c) => index(c, c.c + " " + c.n + " " + c.d));
+    dir.codes.forEach((c) => index(c, c.c + " " + c.d + " " + c.t));
     A.store("dir", dir);
+
+    // Moments stamped with F9 while the radio is talking, used when the call is written up.
+    A.store("moments", {
+      items: [],
+      init() {
+        const old = clockAt(new Date(Date.now() - 12 * 3600e3)), from = old.date + " " + old.time;
+        this.items = (store.get("tetra.moments") || []).filter((m) => m > from);
+      },
+      add() {
+        const n = clockNow(), at = n.date + " " + n.time;
+        if (!this.items.includes(at)) this.items.push(at);
+        this.keep();
+      },
+      drop(list) { this.items = this.items.filter((m) => !list.includes(m)); this.keep(); },
+      keep() { store.set("tetra.moments", this.items); },
+    });
 
     A.store("clock", {
       time: "", date: "", shift: "",
@@ -100,22 +118,26 @@
     A.data("picker", (kind, placeholder = "") => ({
       kind, placeholder, value: "", q: "", open: false, hi: 0,
       list() {
+        if (kind === "units") return this.unitChoices();
         if (kind !== "codes") return A.store("dir").contacts;
         const t = A.store("form").type || "incident";
         return A.store("dir").codes.filter((c) => c.t === t);
       },
+      // What this field was given lately comes first.
+      field() { const f = this.$el.closest("[data-flow]"); return f ? f.dataset.flow : kind; },
+      recent() { return (store.get("tetra.recent") || {})[this.field()] || []; },
       results() {
-        const q = fold(this.q);
-        const all = this.list();
-        if (!q) return all.slice(0, 40);
-        const starts = [], has = [];
-        for (const o of all) {
-          const c = fold(o.c);
-          if (c === q || c.startsWith(q)) starts.push(o);
-          else if (o._f.includes(q)) has.push(o);
-          if (starts.length > 40) break;
-        }
-        return starts.concat(has).slice(0, 40);
+        const q = fold(this.q), k = tight(latin(this.q)), all = this.list(), recent = kind === "units" ? [] : this.recent();
+        const seen = (o) => { const i = recent.indexOf(o.c); return i < 0 ? 99 : i; };
+        if (!q) return [...all].sort((a, b) => seen(a) - seen(b)).slice(0, 40);
+        const short = /^(\D+)(\d+)$/.exec(k), rank = (o) => {
+          if (o._k === k) return 0;
+          if (short && o._n && o._n[2] === short[2] && o._n[1].startsWith(short[1])) return 1; // س1 = سلامة 1
+          if (o._k.startsWith(k)) return 2;
+          return o._f.includes(q) ? 3 : 9;
+        };
+        return all.map((o) => [rank(o), seen(o), o]).filter((x) => x[0] < 9)
+          .sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 40).map((x) => x[2]);
       },
       exact() { return !!A.store("dir").contactMap[norm(this.q)]; },
       info(v) {
@@ -134,8 +156,15 @@
       move(d) { const n = this.results().length; if (!n) return; this.open = true; this.hi = (this.hi + d + n) % n; },
       pick(i) {
         const o = this.results()[i];
-        if (o) { this.value = o.c; this.close(); this.$dispatch("picked", { kind }); }
+        // Enter in an empty, closed field only opens the list: never pick what was not shown.
+        if (!this.q && !this.open) { this.hi = 0; this.openList(); return; }
+        if (o) { this.remember(o.c); this.value = o.c; this.close(); this.$dispatch("picked", { kind }); }
         else if (kind === "contacts" && this.q) this.useTyped();
+      },
+      remember(c) {
+        const all = store.get("tetra.recent") || {}, f = this.field();
+        all[f] = [c, ...(all[f] || []).filter((x) => x !== c)].slice(0, 12);
+        store.set("tetra.recent", all);
       },
       useTyped() { this.value = norm(this.q); this.close(); this.$dispatch("picked", { kind }); },
       clear() { this.value = ""; this.$nextTick(() => this.focus()); },
@@ -146,9 +175,11 @@
       s: {}, peekOpen: false, peekCode: "", draftOffer: false, _timer: null, user: 0,
       logTab: "log", draftLine: "", ctxOpen: false, _dupTimer: null, editing: 0, editText: "",
       unitsFor: "", unitQ: "", agOpen: false,
-      placeQ: "", placeHits: [], placeOpen: false, placeHi: 0, _placeSeq: 0,
+      placeQ: "", placeHits: [], placeOpen: false, placeHi: 0, _placeSeq: 0, _placeFor: "", _root: null,
+      unit: "", typing: { key: "", t: "" }, badCell: "", inCell: "", momentAt: 0, used: [],
 
       init() {
+        this._root = this.$el; // $root is lost once the field that asked for it is gone
         this.s = JSON.parse(this.$el.dataset.state);
         this.user = Number(this.$el.dataset.user || 0);
         this.normalize();
@@ -157,6 +188,7 @@
         this.$watch("s.type", (t) => (A.store("form").type = t));
         this.$watch("s.caseCode", (v, old) => this.onCode(v, old));
         this.$watch("s.requested", () => this.syncPartyStations());
+        this.$watch("s.type", () => (this.unit = ""));
         this.$watch("$store.clock.time", () => {
           // The call time runs with the clock only until the operator starts writing.
           if (!this.s.id && !this.s.manual && this.isBlank()) this.snapNow();
@@ -198,23 +230,32 @@
       // Place picker (Maximo locations: شاخص 17/404, دورة 311016, مبنى …).
       async placeSearch() {
         const q = this.placeQ.trim();
-        if (!q) { this.placeHits = []; this.placeOpen = false; return; }
         const seq = ++this._placeSeq;
+        if (!q) { this.placeHits = []; this.placeOpen = false; return; }
         try {
           const r = await fetch("/places?q=" + encodeURIComponent(q) + "&loc=" + encodeURIComponent(this.s.location || ""), { headers: { Accept: "application/json" } });
           if (!r.ok || seq !== this._placeSeq) return;
-          this.placeHits = await r.json(); this.placeHi = 0; this.placeOpen = true;
+          this.placeHits = await r.json(); this.placeHi = 0; this.placeOpen = true; this._placeFor = q;
         } catch { /* offline: «غير مدرج» still works */ }
       },
       placeMove(d) { const n = this.placeHits.length + 1; this.placeOpen = true; this.placeHi = (this.placeHi + d + n) % n; },
+      // Enter before the list is shown takes only the one place with exactly this number.
+      async placeEnter() {
+        const q = this.placeQ.trim();
+        if (!q) return this.focusFlow("unit");
+        if (this._placeFor === q && this.placeOpen) return this.placePick(this.placeHi);
+        await this.placeSearch();
+        const same = this.placeHits.map((p, i) => (p.label.split(" ").includes(latin(q)) ? i : -1)).filter((i) => i >= 0);
+        if (this._placeFor === q && same.length === 1) this.placePick(same[0]);
+      },
       placePick(i) {
         const p = this.placeHits[i];
         if (!p) { if (this.placeQ.trim()) this.placeUnlisted(); return; }
         this.setPlace(p);
-        this.placeQ = ""; this.placeHits = []; this.placeOpen = false;
+        this.placeQ = ""; this.placeHits = []; this.placeOpen = false; this._placeSeq++;
         this.$nextTick(() => this.focusFlow(this.s.caseCode ? "risk" : "code"));
       },
-      placeUnlisted() { this.s.placeId = 0; this.s.place = null; this.s.site = this.placeQ.trim(); this.placeQ = ""; this.placeOpen = false; },
+      placeUnlisted() { this.s.placeId = 0; this.s.place = null; this.s.site = this.placeQ.trim(); this.placeQ = ""; this.placeOpen = false; this._placeSeq++; this.$nextTick(() => this.focusFlow("risk")); },
       clearPlace() { this.s.placeId = 0; this.s.place = null; this.s.lat = null; this.s.lng = null; this.s.site = ""; },
       qualityLabel(q) {
         return { ok: "إحداثيات موثوقة", derived: "إحداثيات تقريبية (من المربع)", suspect: "إحداثيات مشكوك فيها", missing: "بدون إحداثيات" }[q] || "";
@@ -312,34 +353,242 @@
       advance(e) {
         const from = e.target.closest("[data-flow]");
         if (!from) return;
-        const order = { caller: this.usesRequested() ? "req" : "code", req: "code", code: "risk", risk: "line" }[from.dataset.flow];
+        const order = { caller: this.usesRequested() ? "req" : "code", req: "code", code: "risk", unit: "times" }[from.dataset.flow];
+        if (!order) return;
         this.$nextTick(() => setTimeout(() => this.focusFlow(order), 30));
       },
       focusFlow(name) {
-        const root = this.$root;
+        const root = this._root;
         if (name === "caller" && !this.usesCaller()) name = "code";
         if (name === "req") {
           if (!this.usesRequested()) name = "code";
           else {
             const reqs = [...root.querySelectorAll('[data-flow="req"]')];
             const empty = reqs.find((r, i) => !this.s.requested[i]);
-            if (empty) return empty.querySelector("input[role=combobox]").focus();
+            if (empty) {
+              const input = empty.querySelector("input[role=combobox]"), list = A.$data(input);
+              input.focus();
+              if (list.recent().length) { list.hi = 0; list.openList(); } // usually the same as last time: Enter
+              return;
+            }
             name = this.s.caseCode ? "risk" : "code";
           }
         }
         if (name === "code" && this.s.caseCode) name = "risk";
         if (name === "code" && this.fewCodes()) { const b = root.querySelector('.seg[data-flow="code"] button'); return b && b.focus(); }
         if (name === "risk") {
-          if (!this.risks().length || this.s.level) return this.focusLine();
           const b = root.querySelector('[data-flow="risk"] button');
-          return b ? b.focus() : this.focusLine();
+          if (this.risks().length && !this.s.level && b) return b.focus();
+          name = "place";
+        }
+        if (this.s.id && ["place", "unit", "times"].includes(name)) return this.focusLine();
+        if (name === "place") {
+          const p = root.querySelector('[data-flow="place"] input[role=combobox]');
+          if (this.usesLocation() && !this.s.placeId && !this.s.site && p) return p.focus();
+          name = "unit";
+        }
+        if (name === "unit") {
+          if (this.s.type !== "incident") name = "times";
+          else {
+            const home = A.store("dir").homeStation || {};
+            if (!this.unit) this.unit = this.reqList().find((c) => home[c]) || "";
+            if (this.unit) name = "times";
+            else {
+              const u = root.querySelector('[data-flow="unit"] input[role=combobox]'), list = u && A.$data(u);
+              if (!u) return this.focusLine();
+              u.focus(); list.hi = 0; list.openList();
+              return;
+            }
+          }
+        }
+        if (name === "times") {
+          const cells = this.cells(), i = cells.findIndex((c) => !c.off && !c.on);
+          return i < 0 ? this.finish() : this.focusCell(cells[i].key);
         }
         if (name === "line") return this.focusLine();
         const el = root.querySelector(`[data-flow="${name}"] input[role=combobox]`);
         if (el) el.focus();
       },
-      focusLine() { this.$nextTick(() => { this.logTab = "log"; this.$nextTick(() => this.$refs.line && this.$refs.line.focus()); }); },
-      pickRisk(i) { const r = this.risks()[i]; if (r) { this.s.level = r; this.focusLine(); } },
+      focusLine() { this.$nextTick(() => { this.logTab = "log"; this.$nextTick(() => { const l = this._root.querySelector('[data-flow="line"]'); if (l) l.focus(); }); }); },
+      pickRisk(i) { const r = this.risks()[i]; if (r) this.setRisk(r); },
+      setRisk(r) { this.s.level = r; this.$nextTick(() => this.focusFlow("place")); },
+      // On the risk buttons: 1, 5, 0 (= 10), or the first letter (ج / ك).
+      riskKey(e) {
+        const k = fold(latin(e.key));
+        if (k.length !== 1 || e.ctrlKey || e.altKey || e.metaKey || k === " ") return;
+        const r = this.risks().find((x) => (/\d/.test(k) ? x.split(" ")[0] === (k === "0" ? "10" : k) : fold(x).startsWith(k)));
+        if (r) { e.preventDefault(); this.setRisk(r); }
+      },
+      // Arrows move along a row of buttons; the row reads right to left.
+      rowArrows(e) {
+        const d = { ArrowLeft: 1, ArrowRight: -1 }[e.key];
+        if (!d) return;
+        const all = [...e.currentTarget.querySelectorAll("button")], b = all[all.indexOf(document.activeElement) + d];
+        if (b) { e.preventDefault(); b.focus(); }
+      },
+
+      // ── times row: the whole call as 1642 43 45 58 1720 ──
+      // Units that can respond: those of the call's stations first, then by recent use.
+      unitChoices() {
+        const d = A.store("dir"), home = d.homeStation || {}, recent = store.get("tetra.units") || {};
+        const here = this.s.stations.map((x) => x.name);
+        const rank = (c) => {
+          const st = here.indexOf(home[c.c]), r = (recent[home[c.c]] || []).indexOf(c.c);
+          return (st < 0 ? 1e6 : 0) + (r < 0 ? 1e4 : r * 100) + (st < 0 ? 0 : st);
+        };
+        return d.contacts.filter((c) => home[c.c]).map((c) => [rank(c), c]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+      },
+      // Who the تحضير and الوصول times belong to.
+      responder(make) {
+        const only = this.s.stations.length === 1 ? this.s.stations[0].name : "";
+        const name = this.unit ? (A.store("dir").homeStation || {})[this.unit] : only;
+        if (!name) return null;
+        let st = this.s.stations.find((x) => x.name === name);
+        if (!st && make) {
+          this.s.stations.push({ name, prepared: false, arrived: false, preparedAt: "", arrivedAt: "", source: "party", units: [] });
+          st = this.s.stations[this.s.stations.length - 1];
+        }
+        if (!this.unit || this.unit === name) return { st, x: st };
+        let x = st && this.unitOf(st, this.unit);
+        if (!x && make) {
+          st.units.push({ code: this.unit, prepared: false, arrived: false, preparedAt: "", arrivedAt: "" });
+          x = this.unitOf(st, this.unit); this.rememberUnit(name, this.unit);
+        }
+        return { st, x };
+      },
+      // on = it happened; at = when, empty if not known.
+      cells() {
+        const s = this.s, out = [], party = s.responses.findIndex((v, i) => s.requested[i] && v === "responded");
+        out.push({ key: "call", name: "النداء", on: !!s.manual, at: s.manual ? s.time.slice(0, 5) : "" });
+        if (this.usesRequested() && s.type !== "violation") out.push({ key: "ack", name: "الاستلام", off: !this.reqList().length, on: party >= 0, at: party < 0 ? "" : this.when(s.responsesAt[party]) });
+        if (s.type !== "incident") return out;
+        const r = this.responder(), x = r && r.x;
+        out.push({ key: "prepared", name: "التحضير", off: !r, on: !!(x && x.prepared), at: x ? this.when(x.preparedAt) : "" });
+        out.push({ key: "arrived", name: "الوصول", off: !r, on: !!(x && x.arrived), at: x ? this.when(x.arrivedAt) : "" });
+        out.push({ key: "closed", name: "الإغلاق", on: s.status === "مغلق", at: s.status === "مغلق" ? this.when(s.statusAt) : "" });
+        return out;
+      },
+      // Writes one step; on=false takes it back, at="" means it happened at an unknown time.
+      setCell(key, on, at) {
+        const s = this.s;
+        if (key === "call") {
+          if (!on) return this.snapNow();
+          s.manual = true;
+          if (at.length > 5) { s.date = at.slice(0, 10); s.time = at.slice(11).padEnd(8, ":00"); }
+          else { s.time = at + ":00"; this.callTimeTyped(); }
+        } else if (key === "ack") {
+          s.requested.forEach((r, i) => {
+            if (!r || this.resp(i) === "no_response") return;
+            s.responses[i] = on ? "responded" : "pending"; s.responsesAt[i] = on ? at : "";
+          });
+        } else if (key === "closed") {
+          s.status = on ? "مغلق" : "مفتوح"; s.statusAt = on ? at : "";
+          if (!on) s.outcome = "";
+        } else {
+          const { st, x } = this.responder(true);
+          x[key] = on; x[key + "At"] = on ? at : "";
+          if (key === "arrived" && on) x.prepared = true;
+          if (key === "prepared" && !on && x.arrived) x.prepared = true;
+          if (x !== st) {
+            if (!x.prepared) st.units = st.units.filter((u) => u !== x && u.code !== x.code);
+            // the station follows its units, and so do its times
+            st.prepared = st.units.some((u) => u.prepared); st.arrived = st.units.some((u) => u.arrived);
+            st.preparedAt = ""; st.arrivedAt = "";
+          }
+        }
+      },
+      // The last known time before this step.
+      baseOf(key) {
+        let at = this.s.time.slice(0, 5);
+        for (const c of this.cells()) { if (c.key === key) break; if (c.on && c.at) at = this.hm(c.at).slice(0, 5); }
+        return at;
+      },
+      // 1642 or 905 = a time · 43 = the next :43 · +3 = three minutes later. "" when it is none of these.
+      readCell(key, t) {
+        const d = t.replace(/\D/g, ""), hhmm = (m) => String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+        if (d.length > 2) { const v = this.normTime(d.slice(0, 4)).slice(0, 5); return d.length < 5 && /^\d\d:\d\d$/.test(v) ? v : ""; }
+        if (!d || key === "call") return "";
+        const [h, m] = this.baseOf(key).split(":").map(Number), n = Number(d), base = h * 60 + m;
+        if (t.includes("+")) return hhmm(base + n);
+        return n > 59 ? "" : hhmm(base + ((n - m + 60) % 60));
+      },
+      cellText(c) { return this.typing.key === c.key ? this.typing.t : c.at ? this.hm(c.at).slice(0, 5) : c.on && c.key !== "call" ? "؟" : ""; },
+      cellInput(key, el) {
+        const t = latin(el.value).trim(), d = t.replace(/\D/g, ""), n = Number(d);
+        this.typing = { key, t: el.value }; this.badCell = "";
+        if (/^[-؟?]$/.test(t) && key !== "call") { this.setCell(key, true, ""); return this.nextCell(key); }
+        if (t.includes("+")) return;
+        // Move on as soon as no further digit could change the meaning.
+        if (d.length === 4 || (d.length === 3 && n >= 300) || (key !== "call" && d.length === 2 && n > 23 && n < 60)) this.cellEnter(key);
+      },
+      // Leaving a cell keeps what was typed in it. false = it is not a time.
+      commitCell(key) {
+        if (this.typing.key !== key) return true;
+        const t = latin(this.typing.t).trim(), v = this.readCell(key, t);
+        if (t && !v) { this.badCell = key; return false; }
+        this.setCell(key, !!t, v); this.typing = { key: "", t: "" };
+        return true;
+      },
+      cellEnter(key) {
+        const c = this.cells().find((x) => x.key === key), m = this.moment(key);
+        if (this.typing.key === key) { if (!this.commitCell(key)) return; }
+        else if (!c.on && m) this.useMoment(key, m);
+        this.nextCell(key);
+      },
+      nextCell(key, d = 1) {
+        this.typing = { key: "", t: "" }; this.momentAt = 0;
+        const all = this.cells();
+        let i = all.findIndex((c) => c.key === key) + d;
+        while (all[i] && all[i].off) i += d;
+        if (all[i]) this.focusCell(all[i].key); else if (d > 0) this.finish();
+      },
+      focusCell(key) { this.$nextTick(() => { const el = this._root.querySelector(`[data-cell="${key}"]`); if (el) { el.focus(); el.select(); } }); },
+      // After the last time: how it ended, then save.
+      finish() {
+        this.$nextTick(() => {
+          const ask = this.s.type === "incident" && this.s.status === "مغلق" && !this.s.outcome;
+          const b = this._root.querySelector(ask ? '[data-flow="outcome"] button' : ".js-save");
+          if (b) b.focus();
+        });
+      },
+      setOutcome(c) { this.s.outcome = this.s.outcome === c ? "" : c; if (this.s.outcome && c !== "duplicate" && !this.s.id) this.finish(); },
+      outcomeKey(e) {
+        const o = A.store("dir").outcomes[Number(latin(e.key)) - 1];
+        if (!o || e.ctrlKey || e.altKey) return;
+        e.preventDefault();
+        if (this.s.outcome !== o.c) this.setOutcome(o.c);
+      },
+
+      // ── moments (F9) ──
+      freeMoments() { return A.store("moments").items.filter((m) => !this.used.includes(m)); },
+      // The stamps offered in the empty cells, one after the other; ↑ ↓ try another in this cell.
+      offers() {
+        const out = {}, free = this.freeMoments();
+        let last = "", i = 0;
+        for (const c of this.cells()) {
+          if (c.off) continue;
+          if (c.on) { if (c.at) last = c.key === "call" ? this.s.date + " " + c.at : this.dayOf(c.at) + " " + this.hm(c.at).slice(0, 5); continue; }
+          const left = free.slice(i).filter((m) => m.slice(0, 16) >= last);
+          if (!left.length) break;
+          const n = c.key === this.inCell ? ((this.momentAt % left.length) + left.length) % left.length : 0;
+          out[c.key] = left[n]; i = free.indexOf(left[n]) + 1; last = left[n].slice(0, 16);
+        }
+        return out;
+      },
+      moment(key) { return this.offers()[key] || ""; },
+      useMoment(key, m) {
+        const hm = m.slice(11, 16);
+        this.setCell(key, true, key === "call" ? m : this.dayOf(hm) === m.slice(0, 10) ? hm : m.slice(0, 16));
+        this.used.push(m);
+      },
+      // F9: into the time cell being filled, otherwise kept for later.
+      stamp(el) {
+        const key = el && el.dataset && el.dataset.cell;
+        if (!key) return A.store("moments").add();
+        const c = A.store("clock");
+        this.setCell(key, true, key === "call" ? c.date + " " + c.time : c.time.slice(0, 5));
+        this.nextCell(key);
+      },
 
       // ── transcript (structured events) ──
       nowTS() { const c = A.store("clock"); return c.date + " " + c.time; },
@@ -501,12 +750,15 @@
         const u = this.unitOf(st, code);
         if (!u) {
           st.units.push({ code, prepared: true, arrived: false, preparedAt: this.nowTS(), arrivedAt: "" });
-          const r = store.get("tetra.units") || {};
-          r[st.name] = [code, ...(r[st.name] || []).filter((x) => x !== code)].slice(0, 12);
-          store.set("tetra.units", r);
+          this.rememberUnit(st.name, code);
         } else if (!u.arrived) this.setStage(u, 2);
         else st.units = st.units.filter((x) => x.code !== code);
         this.syncStation(st);
+      },
+      rememberUnit(name, code) {
+        const r = store.get("tetra.units") || {};
+        r[name] = [code, ...(r[name] || []).filter((x) => x !== code)].slice(0, 12);
+        store.set("tetra.units", r);
       },
       backUnit(st, code) {
         const u = this.unitOf(st, code);
@@ -600,7 +852,7 @@
       },
       clearForm() {
         if (!this.isBlank() && !confirm("مسح كل ما كُتب في هذا النداء؟")) return;
-        this.s = this.blank(); store.del("tetra.draft");
+        this.s = this.blank(); this.unit = ""; this.used = []; this.typing = { key: "", t: "" }; store.del("tetra.draft");
       },
       saveDraft() { if (this.s.id) return; if (this.isBlank()) store.del("tetra.draft"); else store.set("tetra.draft", this.s); },
       restoreDraft() { const d = store.get("tetra.draft"); if (d) { this.s = { ...this.blank(), ...d, id: 0 }; this.normalize(); } this.draftOffer = false; },
@@ -618,6 +870,11 @@
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
     if (e.altKey && (e.key === "n" || e.key === "N" || e.code === "KeyN")) { e.preventDefault(); const b = document.getElementById("new-call"); if (b) b.click(); }
     else if (e.key === "/" && !typing) { const s = document.getElementById("rail-search"); if (s) { e.preventDefault(); s.focus(); } }
+    else if (e.key === "F9" && window.Alpine) {
+      e.preventDefault();
+      const f = document.getElementById("call-form");
+      if (f) Alpine.$data(f).stamp(e.target); else Alpine.store("moments").add();
+    }
     else if (/^F[2-8]$/.test(e.key)) {
       const f = document.getElementById("call-form");
       if (f && window.Alpine) { e.preventDefault(); e.stopPropagation(); Alpine.$data(f).setTypeIdx(Number(e.key.slice(1)) - 2); }
@@ -636,7 +893,10 @@
     // A saved new call clears the local draft, before the next blank form looks for one.
     // Saving a correction to an older call leaves the draft alone.
     const rq = e.detail.requestConfig;
-    if (e.detail.xhr.status === 200 && rq && rq.verb === "post" && rq.elt.id === "call-form") store.del("tetra.draft");
+    if (e.detail.xhr.status === 200 && rq && rq.verb === "post" && rq.elt.id === "call-form") {
+      store.del("tetra.draft");
+      if (window.Alpine) Alpine.store("moments").drop(Alpine.$data(rq.elt).used);
+    }
   });
   document.addEventListener("toast", (e) => window.Alpine && Alpine.store("toasts").push(e.detail.msg, e.detail.level));
   document.addEventListener("htmx:responseError", (e) => {
