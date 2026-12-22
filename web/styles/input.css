@@ -139,6 +139,7 @@
 @theme {
   /* px breakpoints: fixed regardless of the fluid root size */
   --breakpoint-*: initial;
+  --breakpoint-sm: 640px;
   --breakpoint-md: 768px;
   --breakpoint-lg: 1024px;
   --breakpoint-xl: 1280px;
@@ -229,6 +230,22 @@
   &:hover { border-color: var(--ink-3); }
   &:focus, &:focus-within { outline: none; border-color: var(--gold); box-shadow: 0 0 0 2px var(--warn-soft); }
   &[aria-invalid="true"] { border-color: var(--alarm); box-shadow: 0 0 0 3px color-mix(in oklab, var(--alarm) 16%, transparent); }
+}
+@layer components {
+  .call-log { min-height: 0; }
+  /* Small screens: the call form scrolls and the log keeps a usable height,
+     instead of being squeezed under the fields. The save bar stays in view. */
+  @media (max-width: 47.99rem), (max-height: 36rem) {
+    .call-col { overflow-y: auto; }
+    .call-log { min-height: 17rem; }
+    .call-col > :last-child { position: sticky; bottom: 0; z-index: 10; }
+  }
+  input[type="file"].field { padding: 0 0.25rem; line-height: 2.35rem; }
+  input[type="file"].field::file-selector-button {
+    height: 1.9rem; margin: 0; margin-inline-end: 0.6rem; vertical-align: middle; line-height: normal; padding: 0 0.8rem; cursor: pointer;
+    border: 1px solid var(--line-strong); border-radius: 0.35rem;
+    background: var(--surface-2); color: var(--ink); font: inherit; font-weight: 600;
+  }
 }
 @utility field-area { height: auto; padding: 0.5rem 0.65rem; line-height: 1.65; resize: vertical; }
 @utility label { display: block; margin-bottom: 0.25rem; font-size: 0.82rem; font-weight: 500; color: var(--ink-2); }

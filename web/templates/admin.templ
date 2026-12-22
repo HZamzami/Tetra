@@ -16,7 +16,7 @@ type AdminPage struct {
 
 templ AdminShell(p AdminPage, title string) {
 	@AppShell(title, p.Session, "admin") {
-		<div class="grid w-full flex-1 gap-5 p-4 lg:grid-cols-[13rem_minmax(0,1fr)] 2xl:p-6">
+		<div class="grid w-full flex-1 content-start gap-5 p-4 lg:content-stretch lg:grid-cols-[13rem_minmax(0,1fr)] 2xl:p-6">
 			<nav class="flex flex-row flex-wrap gap-1.5 lg:sticky lg:top-0 lg:flex-col lg:self-start" aria-label="أقسام الإدارة">
 				@adminLink("/admin/users", "المستخدمون", p.Active == "users")
 				@adminLink("/admin/contacts", "دليل الرموز", p.Active == "contacts")
@@ -62,13 +62,13 @@ templ AdminUsers(p AdminPage, users []gen.ListUsersRow) {
 		<div class="panel overflow-x-auto">
 			<table class="w-full">
 				<thead class="sticky top-0 z-10 bg-surface-2 text-ink-2">
-					<tr class="text-start"><th class="px-3 py-2 text-start text-[0.85rem]">الاسم</th><th class="px-3 py-2 text-start text-[0.85rem]">الدخول</th><th class="px-3 py-2 text-start text-[0.85rem]">الصلاحية</th><th class="px-3 py-2 text-start text-[0.85rem]">رمز النداء</th><th class="px-3 py-2 text-start text-[0.85rem]">نشط</th><th></th><th class="px-3 py-2 text-start text-[0.85rem]">إعادة تعيين كلمة المرور</th></tr>
+					<tr class="text-start"><th class="px-3 py-2 text-start text-[0.85rem]" colspan="6"><span class="grid min-w-[44rem] grid-cols-[1.4fr_1fr_9rem_9rem_3rem_4.5rem] gap-2"><span>الاسم</span><span>الدخول</span><span>الصلاحية</span><span>رمز النداء</span><span>نشط</span></span></th><th class="whitespace-nowrap px-3 py-2 text-start text-[0.85rem]">إعادة تعيين كلمة المرور</th></tr>
 				</thead>
 				<tbody>
 					for _, u := range users {
 						<tr class={ "border-t border-line", templ.KV("opacity-60", u.IsActive != 1) }>
 							<td class="px-3 py-1.5" colspan="6">
-								<form method="post" action={ templ.SafeURL("/admin/users/" + Itoa(u.ID)) } class="grid grid-cols-[1.4fr_1fr_9rem_9rem_3rem_auto] items-center gap-2">
+								<form method="post" action={ templ.SafeURL("/admin/users/" + Itoa(u.ID)) } class="grid min-w-[44rem] grid-cols-[1.4fr_1fr_9rem_9rem_3rem_4.5rem] items-center gap-2">
 									<input name="display_name" class="field" value={ u.DisplayName } required/>
 									<span class="num text-ink-2">{ u.Username }</span>
 									<select name="role" class="field">
@@ -157,9 +157,9 @@ templ AdminCodes(p AdminPage, codes []directory.CaseCode, types []directory.Call
 				for _, c := range codes {
 					if c.Type == t.Code {
 						<details class={ "panel px-5 py-2.5", templ.KV("opacity-60", !c.Active) }>
-							<summary class="flex items-center gap-3">
-								<span class="num min-w-24 font-sign font-bold">{ c.Code }</span>
-								<span class="min-w-0 flex-1 truncate">{ c.Description }</span>
+							<summary class="flex flex-wrap items-center gap-x-3 gap-y-1.5 md:flex-nowrap">
+								<span class="num min-w-16 md:min-w-24 font-sign font-bold">{ c.Code }</span>
+								<span class="min-w-0 flex-1 basis-40 md:truncate">{ c.Description }</span>
 								<span class="hidden text-xs text-ink-3 md:inline">{ c.Category }</span>
 								if len(c.Levels) > 0 {
 									<span class={ "seg-opt h-7 px-2 text-xs", RiskTone(firstRisk(c.RiskText())) } aria-pressed="true">{ c.RiskText() }</span>
@@ -263,7 +263,7 @@ templ AdminAudit(p AdminPage, rows []gen.ListAuditRow) {
 									#{ Itoa(*a.CallID) }
 								}
 							</td>
-							<td class="px-3 py-2 text-ink-2">{ a.Detail }</td>
+							<td class="min-w-72 px-3 py-2 text-ink-2">{ a.Detail }</td>
 						</tr>
 					}
 				</tbody>

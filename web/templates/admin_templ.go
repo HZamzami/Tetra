@@ -53,7 +53,7 @@ func AdminShell(p AdminPage, title string) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"grid w-full flex-1 gap-5 p-4 lg:grid-cols-[13rem_minmax(0,1fr)] 2xl:p-6\"><nav class=\"flex flex-row flex-wrap gap-1.5 lg:sticky lg:top-0 lg:flex-col lg:self-start\" aria-label=\"أقسام الإدارة\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"grid w-full flex-1 content-start gap-5 p-4 lg:content-stretch lg:grid-cols-[13rem_minmax(0,1fr)] 2xl:p-6\"><nav class=\"flex flex-row flex-wrap gap-1.5 lg:sticky lg:top-0 lg:flex-col lg:self-start\" aria-label=\"أقسام الإدارة\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -279,7 +279,7 @@ func AdminUsers(p AdminPage, users []gen.ListUsersRow) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, " إضافة مستخدم</button></form><div class=\"panel overflow-x-auto\"><table class=\"w-full\"><thead class=\"sticky top-0 z-10 bg-surface-2 text-ink-2\"><tr class=\"text-start\"><th class=\"px-3 py-2 text-start text-[0.85rem]\">الاسم</th><th class=\"px-3 py-2 text-start text-[0.85rem]\">الدخول</th><th class=\"px-3 py-2 text-start text-[0.85rem]\">الصلاحية</th><th class=\"px-3 py-2 text-start text-[0.85rem]\">رمز النداء</th><th class=\"px-3 py-2 text-start text-[0.85rem]\">نشط</th><th></th><th class=\"px-3 py-2 text-start text-[0.85rem]\">إعادة تعيين كلمة المرور</th></tr></thead> <tbody>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, " إضافة مستخدم</button></form><div class=\"panel overflow-x-auto\"><table class=\"w-full\"><thead class=\"sticky top-0 z-10 bg-surface-2 text-ink-2\"><tr class=\"text-start\"><th class=\"px-3 py-2 text-start text-[0.85rem]\" colspan=\"6\"><span class=\"grid min-w-[44rem] grid-cols-[1.4fr_1fr_9rem_9rem_3rem_4.5rem] gap-2\"><span>الاسم</span><span>الدخول</span><span>الصلاحية</span><span>رمز النداء</span><span>نشط</span></span></th><th class=\"whitespace-nowrap px-3 py-2 text-start text-[0.85rem]\">إعادة تعيين كلمة المرور</th></tr></thead> <tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -333,7 +333,7 @@ func AdminUsers(p AdminPage, users []gen.ListUsersRow) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "\" class=\"grid grid-cols-[1.4fr_1fr_9rem_9rem_3rem_auto] items-center gap-2\"><input name=\"display_name\" class=\"field\" value=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "\" class=\"grid min-w-[44rem] grid-cols-[1.4fr_1fr_9rem_9rem_3rem_4.5rem] items-center gap-2\"><input name=\"display_name\" class=\"field\" value=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -811,27 +811,27 @@ func AdminCodes(p AdminPage, codes []directory.CaseCode, types []directory.CallT
 							}
 							templ.ReleaseBuffer(templ_7745c5c3_Buffer)
 						}
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "><summary class=\"flex items-center gap-3\"><span class=\"num min-w-24 font-sign font-bold\">")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "><summary class=\"flex flex-wrap items-center gap-x-3 gap-y-1.5 md:flex-nowrap\"><span class=\"num min-w-16 md:min-w-24 font-sign font-bold\">")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
 						var templ_7745c5c3_Var40 string
 						templ_7745c5c3_Var40, templ_7745c5c3_Err = templ.JoinStringErrs(c.Code)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin.templ`, Line: 161, Col: 63}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin.templ`, Line: 161, Col: 75}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var40))
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 62, "</span> <span class=\"min-w-0 flex-1 truncate\">")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 62, "</span> <span class=\"min-w-0 flex-1 basis-40 md:truncate\">")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
 						var templ_7745c5c3_Var41 string
 						templ_7745c5c3_Var41, templ_7745c5c3_Err = templ.JoinStringErrs(c.Description)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin.templ`, Line: 162, Col: 61}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin.templ`, Line: 162, Col: 73}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var41))
 						if templ_7745c5c3_Err != nil {
@@ -1448,14 +1448,14 @@ func AdminAudit(p AdminPage, rows []gen.ListAuditRow) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 116, "</td><td class=\"px-3 py-2 text-ink-2\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 116, "</td><td class=\"min-w-72 px-3 py-2 text-ink-2\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var74 string
 				templ_7745c5c3_Var74, templ_7745c5c3_Err = templ.JoinStringErrs(a.Detail)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin.templ`, Line: 266, Col: 50}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/admin.templ`, Line: 266, Col: 59}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var74))
 				if templ_7745c5c3_Err != nil {

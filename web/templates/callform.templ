@@ -29,7 +29,7 @@ templ CallForm(vm FormVM) {
 		@keydown.alt.3.prevent="setLocation('عرفات')"
 	>
 		<input type="hidden" name="payload" :value="payloadJSON()"/>
-		<div class="flex min-w-0 flex-1 flex-col">
+		<div class="call-col flex min-w-0 flex-1 flex-col">
 			@incidentLine(vm)
 			@unitsStrip()
 			@transcript(vm)
@@ -57,7 +57,7 @@ templ incidentLine(vm FormVM) {
 					<span class="num">#{ Itoa(vm.State.ID) }</span>
 				</span>
 			}
-			<div class="seg" role="group" aria-label="نوع النداء (F2–F8)">
+			<div class="seg max-w-full flex-wrap" role="group" aria-label="نوع النداء (F2–F8)">
 				<template x-for="(t, i) in $store.dir.types" :key="t.c">
 					<button type="button" class="seg-opt" :aria-pressed="s.type === t.c" @click="setType(t.c)" :title="'F' + (i + 2)">
 						<span x-text="t.n"></span><span class="kbd kbd-tip" x-text="'F' + (i + 2)"></span>
@@ -201,7 +201,7 @@ templ unitsStrip() {
 
 // transcript: the call log, rendered from structured events.
 templ transcript(vm FormVM) {
-	<section class="flex min-h-0 flex-1 flex-col bg-bg" aria-label="سجل النداء">
+	<section class="call-log flex flex-1 flex-col bg-bg" aria-label="سجل النداء">
 		<div class="flex flex-wrap items-center gap-2 px-6 pt-4">
 			<div class="seg shrink-0" role="tablist">
 				<button type="button" class="seg-opt" :aria-pressed="logTab === 'log'" @click="logTab = 'log'">سجل النداء</button>
