@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type Shift struct {
@@ -35,6 +36,16 @@ func Find(shifts []Shift, m int) Shift {
 		}
 	}
 	return cur
+}
+
+// StartedAt returns when the shift running at now began, which may be yesterday.
+func StartedAt(shifts []Shift, now time.Time) time.Time {
+	start := Find(shifts, now.Hour()*60+now.Minute()).Start
+	at := time.Date(now.Year(), now.Month(), now.Day(), start/60, start%60, 0, 0, now.Location())
+	if at.After(now) {
+		at = at.AddDate(0, 0, -1)
+	}
+	return at
 }
 
 // ForClock parses "HH:MM" or "HH:MM:SS".

@@ -15,6 +15,7 @@ import (
 	"github.com/HZamzami/tetra/internal/excel"
 	"github.com/HZamzami/tetra/internal/places"
 	"github.com/HZamzami/tetra/internal/realtime"
+	"github.com/HZamzami/tetra/internal/shift"
 	views "github.com/HZamzami/tetra/web/templates"
 )
 
@@ -285,7 +286,8 @@ func (s *Server) callList(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	render(w, r, http.StatusOK, views.CallList(rows, counts, clock.TS(s.Calls.Now().Add(-8*time.Second))))
+	now := s.Calls.Now()
+	render(w, r, http.StatusOK, views.CallList(rows, counts, clock.TS(now.Add(-8*time.Second)), clock.TS(shift.StartedAt(s.Dir.Shifts(), now.In(clock.Loc)))))
 }
 
 // counts returns badge numbers and the unit board (latest status per call-sign, 24h).

@@ -1,6 +1,9 @@
 package shift
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestFor(t *testing.T) {
 	cases := []struct {
@@ -19,5 +22,17 @@ func TestFor(t *testing.T) {
 	}
 	if got := For(nil, 10); got != "" {
 		t.Errorf("no shifts should be empty, got %q", got)
+	}
+}
+
+func TestStartedAt(t *testing.T) {
+	day := func(d, h, m int) time.Time { return time.Date(2026, 5, d, h, m, 0, 0, time.UTC) }
+	for _, c := range []struct{ now, want time.Time }{
+		{day(20, 10, 0), day(20, 10, 0)}, {day(20, 17, 59), day(20, 10, 0)}, {day(20, 23, 0), day(20, 18, 0)},
+		{day(21, 1, 30), day(20, 18, 0)}, {day(21, 2, 0), day(21, 2, 0)}, {day(21, 9, 0), day(21, 2, 0)},
+	} {
+		if got := StartedAt(Defaults, c.now); !got.Equal(c.want) {
+			t.Errorf("StartedAt(%v) = %v, want %v", c.now, got, c.want)
+		}
 	}
 }

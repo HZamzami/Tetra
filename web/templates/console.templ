@@ -121,12 +121,17 @@ templ exportDialog() {
 }
 
 // CallList is the rail content for the open / closed tabs (+ OOB counters).
-templ CallList(rows []calls.Call, counts map[string]int64, recentAfter string) {
+// shiftStart is when the running shift began: open calls from before it were
+// left by an earlier one.
+templ CallList(rows []calls.Call, counts map[string]int64, recentAfter, shiftStart string) {
 	if len(rows) == 0 {
 		@EmptyState("لا توجد نداءات هنا", "النداءات الجديدة تظهر فوراً عند حفظها.")
 	}
+	if n := leftOpen(rows, shiftStart); n > 0 {
+		<p class="border-b border-line bg-warn-soft px-5 py-1.5 text-[0.8rem] font-semibold">بقي مفتوحًا من ورديات سابقة: <span class="num">{ Itoa(int64(n)) }</span></p>
+	}
 	for _, c := range rows {
-		@callRow(c, c.UpdatedAt >= recentAfter)
+		@callRow(c, c.UpdatedAt >= recentAfter, inherited(c, shiftStart))
 	}
 	@Counts(counts)
 }
@@ -137,7 +142,20 @@ templ Counts(counts map[string]int64) {
 	<span id="count-units" hx-swap-oob="true" class="num min-w-6 rounded-full bg-ok px-1.5 text-center text-xs font-bold text-white">{ Itoa(counts["units"]) }</span>
 }
 
-templ callRow(c calls.Call, recent bool) {
+func inherited(c calls.Call, shiftStart string) bool {
+	return c.Status != StatusClosed && c.CalledAt < shiftStart
+}
+
+func leftOpen(rows []calls.Call, shiftStart string) (n int) {
+	for _, c := range rows {
+		if inherited(c, shiftStart) {
+			n++
+		}
+	}
+	return n
+}
+
+templ callRow(c calls.Call, recent, old bool) {
 	{{ req, more := FirstParty(c.RequestedCode) }}
 	<button
 		type="button"
@@ -159,6 +177,9 @@ templ callRow(c calls.Call, recent bool) {
 			}
 			if c.Status == StatusInProgress {
 				<span class="rounded bg-warn-soft px-1 text-[0.7rem] font-bold leading-4 text-warn">قيد المعالجة</span>
+			}
+			if old {
+				<span class="rounded bg-warn-soft px-1 text-[0.7rem] font-bold leading-4" title={ "من وردية سابقة · " + c.CallDate }>وردية سابقة</span>
 			}
 			if c.NoResponse > 0 {
 				<span class="rounded bg-alarm-soft px-1 text-[0.7rem] font-bold leading-4 text-alarm" title="أطراف لم تستجب">✕{ Itoa(int64(c.NoResponse)) }</span>
