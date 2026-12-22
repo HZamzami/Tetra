@@ -8,6 +8,9 @@ templ Base(title string) {
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="theme-color" content="#ffffff"/>
+			<!-- Sets data-theme before the first paint (must stay synchronous). -->
+			<script src={ Asset("js/theme.js") }></script>
 			<title>{ title } · نداءات كدانة</title>
 			<meta name="htmx-config" content={ `{"historyCacheSize":0,"historyRestoreAsHxRequest":false,"reportValidityOfForms":true,"selfRequestsOnly":true,"defaultSwapStyle":"outerHTML","responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true},{"code":"...","swap":true}]}` }/>
 			<link rel="icon" href={ Asset("img/kidana.svg") } type="image/svg+xml"/>
@@ -40,7 +43,7 @@ templ AppShell(title string, s auth.Session, active string) {
 templ Header(s auth.Session, active string) {
 	<header class="strip no-print relative z-30 flex h-12 shrink-0 items-center gap-3 px-3" x-data>
 		<a href="/" class="flex shrink-0 items-center gap-3" aria-label="الرئيسية">
-			<img src={ Asset("img/kidana.svg") } alt="كدانة" class="h-6 w-auto"/>
+			<img src={ Asset("img/kidana.svg") } alt="كدانة" class="logo-plate h-6 w-auto"/>
 			<span class="hidden h-5 w-px bg-line 2xl:block"></span>
 			<span class="hidden font-sign font-semibold 2xl:inline">نداءات العمليات</span>
 		</a>
@@ -58,6 +61,7 @@ templ Header(s auth.Session, active string) {
 					<span class="text-[0.7rem] font-bold text-gold" x-show="$store.clock.shift" x-text="'الوردية ' + $store.clock.shift"></span>
 				</span>
 			</div>
+			@ThemeToggle()
 			<details class="relative">
 				<summary class="strip-ctl list-none">
 					<span class="grid size-6 place-items-center rounded-full bg-gold font-sign text-xs text-white">{ initial(s.User.DisplayName) }</span>
@@ -113,4 +117,13 @@ func initial(name string) string {
 		return string(r)
 	}
 	return "؟"
+}
+
+// ThemeToggle switches light/dark (static/js/theme.js handles the click);
+// aria-pressed is true while dark.
+templ ThemeToggle() {
+	<button type="button" class="strip-ctl no-print px-2" data-theme-toggle aria-pressed="false" title="الوضع الداكن" aria-label="الوضع الداكن">
+		<svg class="theme-when-light size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"></path></svg>
+		<svg class="theme-when-dark size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>
+	</button>
 }

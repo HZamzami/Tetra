@@ -88,7 +88,7 @@ func Card(f calls.Full, audit []gen.ListAuditRow) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, " طباعة / حفظ PDF</button></div><main class=\"mx-auto my-6 w-[210mm] max-w-full bg-white p-[12mm] text-[#1d2a33] shadow-xl print:my-0 print:p-0 print:shadow-none\" x-data><header class=\"flex items-center justify-between border-b-2 border-[#b69767] pb-4\"><div><p class=\"text-sm text-[#75828a]\">شركة كدانة · مركز العمليات</p><h1 class=\"font-sign text-2xl font-semibold\">بطاقة نداء <span class=\"num\">#")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, " طباعة / حفظ PDF</button></div><main class=\"theme-light mx-auto my-6 w-[210mm] max-w-full bg-white p-[12mm] text-[#1d2a33] shadow-xl print:my-0 print:p-0 print:shadow-none\" x-data><header class=\"flex items-center justify-between border-b-2 border-[#b69767] pb-4\"><div><p class=\"text-sm text-[#75828a]\">شركة كدانة · مركز العمليات</p><h1 class=\"font-sign text-2xl font-semibold\">بطاقة نداء <span class=\"num\">#")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

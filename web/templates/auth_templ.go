@@ -40,20 +40,28 @@ func Login(username, errMsg string) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<main class=\"grid min-h-dvh lg:grid-cols-[1fr_minmax(24rem,0.75fr)]\"><section class=\"relative hidden items-center justify-center overflow-hidden border-s border-line bg-surface p-12 lg:flex\"><div class=\"pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-gold\"></div><div class=\"sign-panel w-full max-w-[28rem] px-8 pb-7 pt-8\"><div class=\"flex items-center justify-between gap-6 border-b-2 border-white/85 pb-6\"><div><p class=\"text-sm font-semibold text-white/75\">شركة كدانة</p><p class=\"font-sign text-[1.9rem] font-bold leading-tight\">عمليات كدانة</p></div><img src=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"fixed end-3 top-3 z-10\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = ThemeToggle().Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</div><main class=\"grid min-h-dvh lg:grid-cols-[1fr_minmax(24rem,0.75fr)]\"><section class=\"relative hidden items-center justify-center overflow-hidden border-s border-line bg-surface p-12 lg:flex\"><div class=\"pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-gold\"></div><div class=\"sign-panel theme-light w-full max-w-[28rem] px-8 pb-7 pt-8\"><div class=\"flex items-center justify-between gap-6 border-b-2 border-white/85 pb-6\"><div><p class=\"text-sm font-semibold text-white/75\">شركة كدانة</p><p class=\"font-sign text-[1.9rem] font-bold leading-tight\">عمليات كدانة</p></div><img src=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var3 string
 			templ_7745c5c3_Var3, templ_7745c5c3_Err = templruntime.NewAttributeExpression(Asset("img/kidana.svg")).ResolveURL(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/auth.templ`, Line: 16, Col: 40}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/auth.templ`, Line: 19, Col: 40}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var3)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "\" alt=\"\" class=\"h-12 w-auto brightness-0 invert\"></div><ul class=\"mt-5 flex flex-col gap-3 font-sign text-[1.35rem] font-semibold\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "\" alt=\"\" class=\"h-12 w-auto brightness-0 invert\"></div><ul class=\"mt-5 flex flex-col gap-3 font-sign text-[1.35rem] font-semibold\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -69,33 +77,33 @@ func Login(username, errMsg string) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</ul></div><p class=\"absolute bottom-6 start-12 text-sm text-strip-mute\">نظام نداءات العمليات · الشبكة اللاسلكية</p></section><section class=\"flex items-center justify-center p-6\"><div class=\"w-full max-w-[24rem]\"><img src=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "</ul></div><p class=\"absolute bottom-6 start-12 text-sm text-strip-mute\">نظام نداءات العمليات · الشبكة اللاسلكية</p></section><section class=\"flex items-center justify-center p-6\"><div class=\"w-full max-w-[24rem]\"><img src=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var4 string
 			templ_7745c5c3_Var4, templ_7745c5c3_Err = templruntime.NewAttributeExpression(Asset("img/kidana.svg")).ResolveURL(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/auth.templ`, Line: 28, Col: 39}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/auth.templ`, Line: 31, Col: 39}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var4)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "\" alt=\"كدانة\" class=\"mb-8 h-10 w-auto lg:hidden\"><h1 class=\"font-sign text-[1.6rem] font-bold\">تسجيل الدخول</h1><p class=\"mt-1 text-ink-3\">ادخل باسم المستخدم الخاص بك</p><form method=\"post\" action=\"/login\" class=\"mt-8 flex flex-col gap-5\"><div><label class=\"label\" for=\"u\">اسم المستخدم</label> <input id=\"u\" name=\"username\" class=\"field h-11 text-[1.05rem]\" value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\" alt=\"كدانة\" class=\"logo-plate mb-8 h-10 w-auto lg:hidden\"><h1 class=\"font-sign text-[1.6rem] font-bold\">تسجيل الدخول</h1><p class=\"mt-1 text-ink-3\">ادخل باسم المستخدم الخاص بك</p><form method=\"post\" action=\"/login\" class=\"mt-8 flex flex-col gap-5\"><div><label class=\"label\" for=\"u\">اسم المستخدم</label> <input id=\"u\" name=\"username\" class=\"field h-11 text-[1.05rem]\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var5 string
 			templ_7745c5c3_Var5, templ_7745c5c3_Err = templruntime.NewAttributeExpression(username).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/auth.templ`, Line: 34, Col: 87}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/auth.templ`, Line: 37, Col: 87}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var5)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\" autocomplete=\"username\" required autofocus dir=\"ltr\"></div><div><label class=\"label\" for=\"p\">كلمة المرور</label> <input id=\"p\" name=\"password\" type=\"password\" class=\"field h-11 text-[1.05rem]\" autocomplete=\"current-password\" required dir=\"ltr\"></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "\" autocomplete=\"username\" required autofocus dir=\"ltr\"></div><div><label class=\"label\" for=\"p\">كلمة المرور</label> <input id=\"p\" name=\"password\" type=\"password\" class=\"field h-11 text-[1.05rem]\" autocomplete=\"current-password\" required dir=\"ltr\"></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -103,7 +111,7 @@ func Login(username, errMsg string) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<button class=\"btn btn-primary btn-lg mt-1 w-full\">دخول</button></form><p class=\"mt-6 text-sm text-ink-3\">نسيت كلمة المرور؟ اطلبها من مشرف النظام.</p></div></section></main>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<button class=\"btn btn-primary btn-lg mt-1 w-full\">دخول</button></form><p class=\"mt-6 text-sm text-ink-3\">نسيت كلمة المرور؟ اطلبها من مشرف النظام.</p></div></section></main>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -134,7 +142,7 @@ func signRow(place, bg string) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<li class=\"flex items-center gap-4\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<li class=\"flex items-center gap-4\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -142,7 +150,7 @@ func signRow(place, bg string) templ.Component {
 			templ_7745c5c3_ElementWriter := templ_7745c5c3_Buffer
 			templ_7745c5c3_Buffer := templ.GetBuffer()
 			var templ_7745c5c3_ElementScripts []templ.ComponentScript
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<span class=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<span class=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -160,7 +168,7 @@ func signRow(place, bg string) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -174,20 +182,20 @@ func signRow(place, bg string) templ.Component {
 			}
 			templ.ReleaseBuffer(templ_7745c5c3_Buffer)
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "></span> <span class=\"flex-1\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "></span> <span class=\"flex-1\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var9 string
 		templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(place)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/auth.templ`, Line: 53, Col: 30}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/auth.templ`, Line: 56, Col: 30}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "</span> <svg class=\"h-7 w-10 shrink-0\" viewBox=\"0 0 48 36\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M44 18H6M18 5 5 18l13 13\"></path></svg></li>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</span> <svg class=\"h-7 w-10 shrink-0\" viewBox=\"0 0 48 36\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M44 18H6M18 5 5 18l13 13\"></path></svg></li>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -224,7 +232,7 @@ func ChangePassword(s auth.Session, errMsg string) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "<main class=\"grid flex-1 place-items-center p-4\"><form method=\"post\" action=\"/account/password\" class=\"pop flex w-full max-w-[26rem] flex-col gap-5 p-7\"><h1 class=\"font-sign text-2xl font-semibold\">تغيير كلمة المرور</h1><div><label class=\"label\" for=\"cur\">كلمة المرور الحالية</label> <input id=\"cur\" name=\"current\" type=\"password\" class=\"field\" autocomplete=\"current-password\" required dir=\"ltr\"></div><div><label class=\"label\" for=\"new\">كلمة المرور الجديدة</label> <input id=\"new\" name=\"new\" type=\"password\" class=\"field\" autocomplete=\"new-password\" minlength=\"8\" required dir=\"ltr\"><p class=\"hint mt-1\">٨ أحرف على الأقل</p></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<main class=\"grid flex-1 place-items-center p-4\"><form method=\"post\" action=\"/account/password\" class=\"pop flex w-full max-w-[26rem] flex-col gap-5 p-7\"><h1 class=\"font-sign text-2xl font-semibold\">تغيير كلمة المرور</h1><div><label class=\"label\" for=\"cur\">كلمة المرور الحالية</label> <input id=\"cur\" name=\"current\" type=\"password\" class=\"field\" autocomplete=\"current-password\" required dir=\"ltr\"></div><div><label class=\"label\" for=\"new\">كلمة المرور الجديدة</label> <input id=\"new\" name=\"new\" type=\"password\" class=\"field\" autocomplete=\"new-password\" minlength=\"8\" required dir=\"ltr\"><p class=\"hint mt-1\">٨ أحرف على الأقل</p></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -232,7 +240,7 @@ func ChangePassword(s auth.Session, errMsg string) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<button class=\"btn btn-primary btn-lg\">حفظ كلمة المرور</button></form></main>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "<button class=\"btn btn-primary btn-lg\">حفظ كلمة المرور</button></form></main>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

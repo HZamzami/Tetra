@@ -22,7 +22,7 @@ templ Card(f calls.Full, audit []gen.ListAuditRow) {
 			<button type="button" class="btn btn-sm" hx-post={ CallURL(f.ID, "/geo") } hx-swap="none" hx-vals="js:{lat: Alpine.store('card').lat, lng: Alpine.store('card').lng}">حفظ الإحداثيات في النداء</button>
 			<button type="button" class="btn btn-primary btn-sm ms-auto" @click="window.print()">@IconPrint() طباعة / حفظ PDF</button>
 		</div>
-		<main class="mx-auto my-6 w-[210mm] max-w-full bg-white p-[12mm] text-[#1d2a33] shadow-xl print:my-0 print:p-0 print:shadow-none" x-data>
+		<main class="theme-light mx-auto my-6 w-[210mm] max-w-full bg-white p-[12mm] text-[#1d2a33] shadow-xl print:my-0 print:p-0 print:shadow-none" x-data>
 			<header class="flex items-center justify-between border-b-2 border-[#b69767] pb-4">
 				<div>
 					<p class="text-sm text-[#75828a]">شركة كدانة · مركز العمليات</p>
