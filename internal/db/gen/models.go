@@ -65,6 +65,7 @@ type CallEvent struct {
 	ContactCode string `json:"contact_code"`
 	StationID   *int64 `json:"station_id"`
 	Detail      string `json:"detail"`
+	IsTimeKnown int64  `json:"is_time_known"`
 }
 
 type CallParty struct {
@@ -83,6 +84,8 @@ type CallStation struct {
 	Source     string  `json:"source"`
 	PreparedAt *string `json:"prepared_at"`
 	ArrivedAt  *string `json:"arrived_at"`
+	IsPrepared int64   `json:"is_prepared"`
+	IsArrived  int64   `json:"is_arrived"`
 }
 
 type CallStationUnit struct {
@@ -93,6 +96,8 @@ type CallStationUnit struct {
 	Pos         int64   `json:"pos"`
 	PreparedAt  *string `json:"prepared_at"`
 	ArrivedAt   *string `json:"arrived_at"`
+	IsPrepared  int64   `json:"is_prepared"`
+	IsArrived   int64   `json:"is_arrived"`
 }
 
 type CallType struct {

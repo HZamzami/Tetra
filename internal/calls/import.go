@@ -13,7 +13,7 @@ import (
 // ImportRow is one legacy spreadsheet row, already parsed to text.
 type ImportRow struct {
 	LegacyID, Date, Time, Officer, Writer, Channel, CallerCode, Requested, CaseCode string
-	Level, Location, Log, Notes, Status, MalikRef, ClosedDate                       string
+	Level, Location, Log, Notes, Status, MalikRef, ClosedAt                         string
 	DurationSec                                                                     *int64
 }
 
@@ -79,14 +79,13 @@ func (s *Service) Import(ctx context.Context, q *gen.Queries, actor Actor, users
 	}
 	var closedAt *string
 	if status == "closed" {
-		v := r.Date + " " + r.Time
-		if r.ClosedDate != "" {
-			v = r.ClosedDate
-			if len(v) == 10 {
-				v += " 00:00:00"
-			}
-		}
-		closedAt = &v
+		switch {
+		case len(r.ClosedAt) == 19:
+			closedAt = &r.ClosedAt
+		case ct.DefaultStatus == "closed": // over as soon as it was made
+			v := r.Date + " " + r.Time
+			closedAt = &v
+		} // otherwise closed, but nobody wrote when: unknown
 	}
 	calledAt := r.Date + " " + r.Time
 	id, err := q.CreateCall(ctx, gen.CreateCallParams{
@@ -118,11 +117,12 @@ func (s *Service) Import(ctx context.Context, q *gen.Queries, actor Actor, users
 		}
 		pos++
 	}
-	if err := q.InsertEvent(ctx, gen.InsertEventParams{CallID: id, At: calledAt, Kind: "received", UserID: writerID, Detail: code}); err != nil {
+	if err := q.InsertEvent(ctx, gen.InsertEventParams{CallID: id, At: calledAt, IsTimeKnown: 1, Kind: "received", UserID: writerID, Detail: code}); err != nil {
 		return 0, err
 	}
 	for _, line := range strings.Split(r.Log, "\n") {
 		if line = strings.TrimSpace(line); line != "" {
+			// The old log is free text: any time it gives is inside the line.
 			if err := q.InsertEvent(ctx, gen.InsertEventParams{CallID: id, At: calledAt, Kind: "note", UserID: writerID, Detail: line}); err != nil {
 				return 0, err
 			}

@@ -65,10 +65,11 @@ func TestUnitTimeNearestDay(t *testing.T) {
 		{"2026-05-29 01:37:45", "00:16", "2026-05-29 00:16:00"}, // logged after the fact
 		{"2026-05-28 23:50:00", "00:16", "2026-05-29 00:16:00"}, // past midnight
 		{"2026-05-05 08:16:51", "08:52", "2026-05-05 08:52:00"},
-		{"2026-05-05 08:16:51", "", "2026-05-05 08:16:51"},
+		{"2026-05-05 08:16:51", "", ""}, // the log gave no time
 	} {
-		if got := unitTime(c.called, c.clk); got != c.want {
-			t.Errorf("unitTime(%s, %s) = %s, want %s", c.called, c.clk, got, c.want)
+		got := unitTime(c.called, c.clk)
+		if (got == nil) != (c.want == "") || (got != nil && *got != c.want) {
+			t.Errorf("unitTime(%s, %s) = %v, want %q", c.called, c.clk, got, c.want)
 		}
 	}
 }

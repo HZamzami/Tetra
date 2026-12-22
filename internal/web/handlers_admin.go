@@ -479,8 +479,8 @@ func importRow(rec excel.Record) (calls.ImportRow, string) {
 		Location: rec.Get("المشعر", "indicator"), Log: rec.Get("وصف النداء", "callDesc"), Notes: rec.Get("ملاحظات", "notes"),
 		Status: rec.Get("حالة_البلاغ", "status"), MalikRef: rec.Get("رقم بلاغ مالك", "malikID"),
 	}
-	if cd, ok := excel.ParseDate(rec.Get("ناريخ اغلاق البلاغ")); ok {
-		row.ClosedDate = cd
+	if at, ok := excel.ParseDateTime(rec.Get("ناريخ اغلاق البلاغ")); ok {
+		row.ClosedAt = at
 	}
 	if d := rec.Get("مدة المكالمة (ثانية)"); d != "" {
 		if n, err := strconv.ParseFloat(d, 64); err == nil && n >= 0 {

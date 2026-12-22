@@ -44,6 +44,14 @@ func TestExportImportRoundTrip(t *testing.T) {
 }
 
 func TestParseDateTime(t *testing.T) {
+	for in, want := range map[string]string{
+		"46173.554155092592": "2026-05-31 13:17:59", "46177.99999999": "2026-06-05 00:00:00",
+		"46177": "2026-06-04", "04/06/2026 14:30": "2026-06-04 14:30:00", "2026-06-04": "2026-06-04", "نص": "", "": "",
+	} {
+		if got, ok := ParseDateTime(in); got != want || ok != (want != "") {
+			t.Errorf("ParseDateTime(%q) = %q %v, want %q", in, got, ok, want)
+		}
+	}
 	if d, ok := ParseDate("46177"); !ok || d != "2026-06-04" {
 		t.Errorf("serial date: %q %v", d, ok)
 	}

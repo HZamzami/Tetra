@@ -141,25 +141,35 @@ ORDER BY p.call_id, p.pos;
 DELETE FROM call_stations WHERE call_id = ?;
 
 -- name: AddCallStation :exec
-INSERT INTO call_stations (call_id, station_id, pos, source, prepared_at, arrived_at) VALUES (?, ?, ?, ?, ?, ?);
+INSERT INTO call_stations (call_id, station_id, pos, source, is_prepared, prepared_at, is_arrived, arrived_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: ListCallStations :many
-SELECT s.station_id, st.name_ar AS station, s.pos, s.source, s.prepared_at, s.arrived_at
+SELECT s.station_id, st.name_ar AS station, s.pos, s.source, s.is_prepared, s.prepared_at, s.is_arrived, s.arrived_at
 FROM call_stations s JOIN stations st ON st.id = s.station_id
 WHERE s.call_id = ?
 ORDER BY s.pos;
 
 -- name: InsertEvent :exec
-INSERT INTO call_events (call_id, at, kind, user_id, contact_code, station_id, detail) VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT INTO call_events (call_id, at, is_time_known, kind, user_id, contact_code, station_id, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: ListEventsForCalls :many
-SELECT e.id, e.call_id, e.at, e.kind, e.user_id, u.display_name AS user_name, e.contact_code,
+SELECT e.id, e.call_id, e.at, e.is_time_known, e.kind, e.user_id, u.display_name AS user_name, e.contact_code,
        CAST(COALESCE(st.name_ar, '') AS TEXT) AS station, e.detail
 FROM call_events e
 JOIN users u ON u.id = e.user_id
 LEFT JOIN stations st ON st.id = e.station_id
 WHERE e.call_id IN (sqlc.slice('ids'))
 ORDER BY e.call_id, e.at, e.id;
+
+-- name: SetEventTime :exec
+UPDATE call_events SET at = ?, is_time_known = ? WHERE id = ? AND call_id = ?;
+
+-- name: MoveReceivedEvent :exec
+-- The call time was corrected: the first line follows it, and no line whose
+-- time is unknown may sort before it.
+UPDATE call_events SET at = @called_at
+WHERE call_id = @call_id AND (kind = 'received' OR (is_time_known = 0 AND at < @called_at));
 
 -- name: UpdateNote :execrows
 UPDATE call_events SET detail = ? WHERE id = ? AND call_id = ? AND user_id = ? AND kind = 'note';
@@ -185,11 +195,11 @@ ORDER BY a.at, a.id;
 DELETE FROM call_station_units WHERE call_id = ?;
 
 -- name: AddCallStationUnit :exec
-INSERT INTO call_station_units (call_id, station_id, contact_id, contact_code, pos, prepared_at, arrived_at)
-VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT INTO call_station_units (call_id, station_id, contact_id, contact_code, pos, is_prepared, prepared_at, is_arrived, arrived_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: ListCallStationUnits :many
-SELECT u.station_id, st.name_ar AS station, u.contact_code, u.pos, u.prepared_at, u.arrived_at
+SELECT u.station_id, st.name_ar AS station, u.contact_code, u.pos, u.is_prepared, u.prepared_at, u.is_arrived, u.arrived_at
 FROM call_station_units u JOIN stations st ON st.id = u.station_id
 WHERE u.call_id = ?
 ORDER BY u.station_id, u.pos;

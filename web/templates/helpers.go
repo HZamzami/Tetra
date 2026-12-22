@@ -88,25 +88,30 @@ func LocationBorder(loc string) string {
 }
 
 // StationState / CallState are the shapes the Alpine call form works with.
+// Times (…At) are what the operator gave; "" = not known.
 type StationState struct {
-	Name     string      `json:"name"`
-	Prepared bool        `json:"prepared"`
-	Arrived  bool        `json:"arrived"`
-	Source   string      `json:"source"`
-	Units    []UnitState `json:"units"`
+	Name       string      `json:"name"`
+	Prepared   bool        `json:"prepared"`
+	Arrived    bool        `json:"arrived"`
+	PreparedAt string      `json:"preparedAt"`
+	ArrivedAt  string      `json:"arrivedAt"`
+	Source     string      `json:"source"`
+	Units      []UnitState `json:"units"`
 }
 
 // UnitState is a call-sign of a station on the form (اسكان 20).
 type UnitState struct {
-	Code     string `json:"code"`
-	Prepared bool   `json:"prepared"`
-	Arrived  bool   `json:"arrived"`
+	Code       string `json:"code"`
+	Prepared   bool   `json:"prepared"`
+	Arrived    bool   `json:"arrived"`
+	PreparedAt string `json:"preparedAt"`
+	ArrivedAt  string `json:"arrivedAt"`
 }
 
 func unitsOut(us []UnitState) []calls.Unit {
 	out := make([]calls.Unit, 0, len(us))
 	for _, u := range us {
-		out = append(out, calls.Unit{Code: u.Code, Prepared: u.Prepared, Arrived: u.Arrived})
+		out = append(out, calls.Unit(u))
 	}
 	return out
 }
@@ -114,7 +119,7 @@ func unitsOut(us []UnitState) []calls.Unit {
 func unitsIn(us []calls.Unit) []UnitState {
 	out := make([]UnitState, 0, len(us))
 	for _, u := range us {
-		out = append(out, UnitState{Code: u.Code, Prepared: u.Prepared, Arrived: u.Arrived})
+		out = append(out, UnitState(u))
 	}
 	return out
 }
@@ -123,6 +128,12 @@ type NoteEdit struct {
 	ID     int64  `json:"id"`
 	Text   string `json:"text"`
 	Delete bool   `json:"delete,omitempty"`
+}
+
+// TimeEdit corrects when a saved log line happened.
+type TimeEdit struct {
+	ID int64  `json:"id"`
+	At string `json:"at"`
 }
 
 type NewNote struct {
@@ -135,12 +146,14 @@ type CallState struct {
 	Type        string         `json:"type"`
 	Date        string         `json:"date"`
 	Time        string         `json:"time"`
-	Manual      bool           `json:"manual"`
+	Manual      bool           `json:"manual"` // the operator typed the call time
+	Live        bool           `json:"live"`   // the operator said the call is happening now
 	OfficerID   int64          `json:"officerId"`
 	Channel     string         `json:"channel"`
 	CallerCode  string         `json:"callerCode"`
 	Requested   []string       `json:"requested"`
 	Responses   []string       `json:"responses"`
+	ResponsesAt []string       `json:"responsesAt"`
 	CaseCode    string         `json:"caseCode"`
 	Level       string         `json:"level"`
 	Location    string         `json:"location"`
@@ -151,6 +164,7 @@ type CallState struct {
 	Lng         *float64       `json:"lng"`
 	Notes       string         `json:"notes"`
 	Status      string         `json:"status"`
+	StatusAt    string         `json:"statusAt"`
 	MalikRef    string         `json:"malikRef"`
 	Stations    []StationState `json:"stations"`
 	StartedAt   int64          `json:"startedAt"`
@@ -160,6 +174,12 @@ type CallState struct {
 	Events      []calls.Event  `json:"events"`
 	NewNotes    []NewNote      `json:"newNotes"`
 	NoteEdits   []NoteEdit     `json:"noteEdits"`
+	TimeEdits   []TimeEdit     `json:"timeEdits"`
+
+	// Saved is what the database already holds ("party|code" → response,
+	// "prepared|station|unit" → "1", "status"), so the form can show what a save
+	// will add. Set by StateFromFull only.
+	Saved map[string]string `json:"saved"`
 }
 
 func StateFromFull(f calls.Full) CallState {
@@ -169,6 +189,7 @@ func StateFromFull(f calls.Full) CallState {
 		Site: f.Site, Lat: f.Lat, Lng: f.Lng, Notes: f.Notes, Status: f.Status, MalikRef: f.MalikRef,
 		Stations: []StationState{}, Requested: []string{}, Responses: []string{}, Events: f.Events,
 		NewNotes: []NewNote{}, NoteEdits: []NoteEdit{}, Outcome: f.Outcome, Agencies: f.Agencies,
+		Saved: map[string]string{"status": f.Status},
 	}
 	if f.PlaceID != nil {
 		s.PlaceID = *f.PlaceID
@@ -185,11 +206,22 @@ func StateFromFull(f calls.Full) CallState {
 	for _, p := range f.Parties {
 		s.Requested = append(s.Requested, p.Code)
 		s.Responses = append(s.Responses, p.Response)
+		s.Saved["party|"+p.Code] = p.Response
+	}
+	mark := func(key string, prepared, arrived bool) {
+		if prepared {
+			s.Saved["prepared|"+key] = "1"
+		}
+		if arrived {
+			s.Saved["arrived|"+key] = "1"
+		}
 	}
 	for _, st := range f.Stations {
-		x := StationState{Name: st.Name, Prepared: st.PreparedAt != nil, Arrived: st.ArrivedAt != nil, Source: st.Source, Units: []UnitState{}}
+		x := StationState{Name: st.Name, Prepared: st.Prepared, Arrived: st.Arrived, Source: st.Source, Units: []UnitState{}}
+		mark(st.Name+"|", st.Prepared, st.Arrived)
 		for _, u := range st.Units {
-			x.Units = append(x.Units, UnitState{Code: u.Code, Prepared: u.PreparedAt != nil, Arrived: u.ArrivedAt != nil})
+			x.Units = append(x.Units, UnitState{Code: u.Code, Prepared: u.Prepared, Arrived: u.Arrived})
+			mark(st.Name+"|"+u.Code, u.Prepared, u.Arrived)
 		}
 		s.Stations = append(s.Stations, x)
 	}
@@ -199,9 +231,9 @@ func StateFromFull(f calls.Full) CallState {
 // StateFromInput rebuilds the form after a validation error (events re-added by caller).
 func StateFromInput(in calls.Input) CallState {
 	s := CallState{
-		ID: in.ID, Type: in.Type, Date: in.Date, Time: in.Time, Manual: true, OfficerID: in.OfficerID, Channel: in.Channel,
-		CallerCode: in.CallerCode, Requested: in.Requested, Responses: in.Responses, CaseCode: in.CaseCode, Level: in.Level,
-		Location: in.Location, Site: in.Site, Lat: in.Lat, Lng: in.Lng, Notes: in.Notes, Status: in.Status, MalikRef: in.MalikRef,
+		ID: in.ID, Type: in.Type, Date: in.Date, Time: in.Time, OfficerID: in.OfficerID, Channel: in.Channel,
+		CallerCode: in.CallerCode, Requested: in.Requested, Responses: in.Responses, ResponsesAt: in.ResponsesAt, CaseCode: in.CaseCode, Level: in.Level,
+		Location: in.Location, Site: in.Site, Lat: in.Lat, Lng: in.Lng, Notes: in.Notes, Status: in.Status, StatusAt: in.StatusAt, MalikRef: in.MalikRef,
 		StartedAt: in.StartedAt, Stations: []StationState{}, Events: []calls.Event{}, NewNotes: []NewNote{}, NoteEdits: []NoteEdit{},
 		PlaceID: in.PlaceID, Outcome: in.Outcome, DuplicateOf: in.DuplicateOf, Agencies: append([]string{}, in.Agencies...),
 	}
@@ -214,8 +246,12 @@ func StateFromInput(in calls.Input) CallState {
 	for _, n := range in.NoteEdits {
 		s.NoteEdits = append(s.NoteEdits, NoteEdit{ID: n.ID, Text: n.Text, Delete: n.Delete})
 	}
+	for _, e := range in.TimeEdits {
+		s.TimeEdits = append(s.TimeEdits, TimeEdit(e))
+	}
 	for _, st := range in.Stations {
-		s.Stations = append(s.Stations, StationState{Name: st.Name, Prepared: st.Prepared, Arrived: st.Arrived, Source: st.Source, Units: unitsIn(st.Units)})
+		s.Stations = append(s.Stations, StationState{Name: st.Name, Prepared: st.Prepared, Arrived: st.Arrived,
+			PreparedAt: st.PreparedAt, ArrivedAt: st.ArrivedAt, Source: st.Source, Units: unitsIn(st.Units)})
 	}
 	return s
 }
@@ -224,18 +260,23 @@ func StateFromInput(in calls.Input) CallState {
 func (s CallState) ToInput() calls.Input {
 	in := calls.Input{
 		ID: s.ID, Type: s.Type, Date: s.Date, Time: s.Time, OfficerID: s.OfficerID, Channel: s.Channel, CallerCode: s.CallerCode,
-		Requested: s.Requested, Responses: s.Responses, CaseCode: s.CaseCode, Level: s.Level, Location: s.Location,
-		Site: s.Site, Lat: s.Lat, Lng: s.Lng, Notes: s.Notes, Status: s.Status, MalikRef: s.MalikRef, StartedAt: s.StartedAt,
+		Requested: s.Requested, Responses: s.Responses, ResponsesAt: s.ResponsesAt, CaseCode: s.CaseCode, Level: s.Level, Location: s.Location,
+		Site: s.Site, Lat: s.Lat, Lng: s.Lng, Notes: s.Notes, Status: s.Status, StatusAt: s.StatusAt, MalikRef: s.MalikRef, StartedAt: s.StartedAt,
 		PlaceID: s.PlaceID, Outcome: s.Outcome, DuplicateOf: s.DuplicateOf, Agencies: s.Agencies,
+		TimeGuessed: !s.Manual && !s.Live,
 	}
 	for _, x := range s.Stations {
-		in.Stations = append(in.Stations, calls.Station{Name: x.Name, Prepared: x.Prepared, Arrived: x.Arrived, Source: x.Source, Units: unitsOut(x.Units)})
+		in.Stations = append(in.Stations, calls.Station{Name: x.Name, Prepared: x.Prepared, Arrived: x.Arrived,
+			PreparedAt: x.PreparedAt, ArrivedAt: x.ArrivedAt, Source: x.Source, Units: unitsOut(x.Units)})
 	}
 	for _, n := range s.NewNotes {
 		in.NewNotes = append(in.NewNotes, calls.NoteInput{At: n.At, Text: n.Text})
 	}
 	for _, n := range s.NoteEdits {
 		in.NoteEdits = append(in.NoteEdits, calls.NoteEdit{ID: n.ID, Text: n.Text, Delete: n.Delete})
+	}
+	for _, e := range s.TimeEdits {
+		in.TimeEdits = append(in.TimeEdits, calls.TimeEdit(e))
 	}
 	return in
 }

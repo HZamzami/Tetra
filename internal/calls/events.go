@@ -39,7 +39,8 @@ func OutcomeLabel(code string) string {
 // Event is one structured log entry.
 type Event struct {
 	ID          int64  `json:"id"`
-	At          string `json:"at"`
+	At          string `json:"at"` // only its place in the log when TimeKnown is false
+	TimeKnown   bool   `json:"known"`
 	Kind        string `json:"kind"`
 	UserID      int64  `json:"userId"`
 	UserName    string `json:"user"`
@@ -94,7 +95,7 @@ func RenderLog(evs []Event) string {
 		if i > 0 {
 			b.WriteByte('\n')
 		}
-		if len(e.At) >= 19 {
+		if e.TimeKnown && len(e.At) >= 19 {
 			b.WriteString(e.At[11:19])
 			b.WriteString(" ")
 		}

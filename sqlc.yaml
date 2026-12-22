@@ -5,6 +5,7 @@ sql:
       - internal/db/migrations/0001_init.sql
       - internal/db/migrations/0003_drop_must_change_password.sql
       - internal/db/migrations/0006_places_responders_outcome.sql
+      - internal/db/migrations/0008_event_times.sql
     queries: internal/db/queries
     gen:
       go:

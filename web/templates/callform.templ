@@ -17,8 +17,8 @@ templ CallForm(vm FormVM) {
 		hx-target="this"
 		hx-swap="outerHTML"
 		hx-disabled-elt="find .js-save"
-		@keydown.ctrl.s.prevent="$el.requestSubmit()"
-		@keydown.ctrl.enter.prevent="$el.requestSubmit()"
+		@keydown.ctrl.s.prevent="submit($el)"
+		@keydown.ctrl.enter.prevent="submit($el)"
 		@keydown.alt.4.prevent="pickRisk(0)"
 		@keydown.alt.5.prevent="pickRisk(1)"
 		@keydown.alt.6.prevent="pickRisk(2)"
@@ -149,7 +149,7 @@ templ incidentLine(vm FormVM) {
 				<label class="field flex w-auto items-center gap-1" title="تاريخ ووقت النداء (٢٤ ساعة)">
 					<input class="num w-[5.6rem] bg-transparent text-[0.88rem] font-semibold outline-hidden" inputmode="numeric" maxlength="10" placeholder="YYYY-MM-DD" x-model="s.date" @input="s.manual = true" @blur="s.date = normDate(s.date)" aria-label="التاريخ" aria-invalid={ vm.Invalid("date") }/>
 					<span class="h-4 w-px bg-line"></span>
-					<input class="num w-[4.3rem] bg-transparent text-[0.88rem] font-semibold outline-hidden" inputmode="numeric" maxlength="8" placeholder="HH:MM:SS" x-model="s.time" @input="s.manual = true" @blur="s.time = normTime(s.time)" aria-label="الوقت" aria-invalid={ vm.Invalid("time") }/>
+					<input class="num w-[4.3rem] bg-transparent text-[0.88rem] font-semibold outline-hidden" inputmode="numeric" maxlength="8" placeholder="HH:MM:SS" x-model="s.time" @input="s.manual = true" @blur="callTimeTyped()" aria-label="الوقت" aria-invalid={ vm.Invalid("time") }/>
 				</label>
 				<button type="button" class="btn btn-sm" x-show="s.manual && !s.id" x-cloak @click="snapNow()" title="العودة للوقت الحالي">الآن</button>
 				<button type="button" class="btn w-[2.125rem] px-0 2xl:hidden" @click="ctxOpen = !ctxOpen" :aria-pressed="ctxOpen" title="تفاصيل المتصل والحالة">@IconUsers()</button>
@@ -216,12 +216,26 @@ templ transcript(vm FormVM) {
 				<button type="button" class="chip" x-show="s.type === 'incident' || s.type === 'request'" @click="requestPresence()">طلب الحضور</button>
 			</div>
 		</div>
+		<div class="mx-6 mt-3 flex items-center gap-2 rounded-[var(--radius-field)] bg-warn-soft px-3 py-1.5 text-[0.85rem]" x-show="!s.id && looksFinished()" x-cloak>
+			<span class="flex-1" x-show="!s.live"><b class="font-semibold" x-show="!s.manual">اكتب وقت النداء أعلاه.</b> اكتب في السجل أوقات ما حدث، واترك ما لا تعرفه فارغًا.</span>
+			<span class="flex-1" x-show="s.live">مباشر: وقت كل خطوة هو وقت الضغط عليها.</span>
+			<button type="button" class="btn btn-sm" @click="s.live = !s.live" x-text="s.live ? 'كُتب لاحقًا' : 'مباشر'" title="هل تسجّل النداء لحظة حدوثه؟"></button>
+		</div>
+		<div class="px-6 empty:hidden">
+			@FieldError(vm.Err("times"))
+		</div>
 		<div class="min-h-0 flex-1 px-6 py-3">
 			<div class="panel flex h-full min-h-0 flex-col overflow-hidden" x-show="logTab === 'log'">
 				<div class="tl-rail min-h-0 flex-1 overflow-y-auto py-3 scroll-thin" x-ref="tl">
 					<template x-for="(l, i) in lines()" :key="l.key">
 						<div class="tl group animate-slide-in" :data-kind="l.kind">
-							<span class="t" x-text="l.time"></span>
+							<span class="t">
+								<template x-if="l.timed">
+									<input class="tl-time" inputmode="numeric" maxlength="12" placeholder="الوقت؟" :value="hm(l.at)" :title="(l.at ? l.at + ' — ' : 'غير معروف — ') + 'مثال 1412، وليوم آخر 21/5 14:12'" :aria-invalid="badTime(l.at) || notYet(l.at)" :aria-label="'وقت: ' + l.text" @change="setTime(l, $el)" @keydown.enter.prevent="setTime(l, $el); nextTime($el)"/>
+								</template>
+								<span x-show="!l.timed" x-text="l.at ? hm(l.at) : '—'"></span>
+								<span class="num block text-[0.7rem] text-warn" x-show="otherDay(l.at)" x-text="otherDay(l.at)"></span>
+							</span>
 							<span class="d"></span>
 							<span class="x">
 								<template x-if="editing !== l.id || !l.id">
@@ -274,9 +288,9 @@ templ auditTrail(vm FormVM) {
 templ statusBar(vm FormVM) {
 	<div class="no-print flex shrink-0 flex-wrap items-center gap-2.5 border-t border-line bg-surface px-6 py-3">
 		<div class="switch w-[19rem]" role="group" aria-label="حالة البلاغ">
-			<button type="button" class="tone-ok" :aria-pressed="s.status === 'مفتوح'" @click="s.status = 'مفتوح'"><span class="size-2 rounded-full bg-current"></span>مفتوح</button>
-			<button type="button" class="tone-warn" :aria-pressed="s.status === 'قيد المعالجة'" @click="s.status = 'قيد المعالجة'">قيد المعالجة</button>
-			<button type="button" class="tone-ink" :aria-pressed="s.status === 'مغلق'" @click="s.status = 'مغلق'">مغلق</button>
+			<button type="button" class="tone-ok" :aria-pressed="s.status === 'مفتوح'" @click="setStatus('مفتوح')"><span class="size-2 rounded-full bg-current"></span>مفتوح</button>
+			<button type="button" class="tone-warn" :aria-pressed="s.status === 'قيد المعالجة'" @click="setStatus('قيد المعالجة')">قيد المعالجة</button>
+			<button type="button" class="tone-ink" :aria-pressed="s.status === 'مغلق'" @click="setStatus('مغلق')">مغلق</button>
 		</div>
 		<label class="field flex w-[10rem] items-center gap-1.5" title="رقم بلاغ مالك (أرقام فقط)">
 			<span class="whitespace-nowrap text-[0.78rem] font-semibold text-ink-3">بلاغ مالك</span>
@@ -287,7 +301,7 @@ templ statusBar(vm FormVM) {
 			<span class="hidden text-[0.78rem] text-ink-3 xl:inline">
 				كتبه <b class="font-semibold text-ink-2">{ vm.Call.WriterName }</b>
 				if vm.Call.Shift != "" {
-					· الوردية { vm.Call.Shift }
+					· الوردية: { vm.Call.Shift }
 				}
 				if vm.Call.InitialCode != "" && vm.Call.InitialCode != vm.Call.CaseCode {
 					· بدأ كـ <span class="num">{ vm.Call.InitialCode }</span>

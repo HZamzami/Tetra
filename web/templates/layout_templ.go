@@ -271,7 +271,7 @@ func Header(s auth.Session, active string) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "</nav><div class=\"ms-auto flex items-center gap-2.5\"><div class=\"hidden items-center gap-3 pe-1 lg:flex\" title=\"توقيت العمليات (الرياض)\"><span class=\"num font-sign text-[1.3rem] font-semibold leading-none\" x-text=\"$store.clock.time\">--:--:--</span> <span class=\"flex flex-col gap-px leading-none\"><span class=\"num text-[0.7rem] text-strip-mute\" x-text=\"$store.clock.date\"></span> <span class=\"text-[0.7rem] font-bold text-gold-deep\" x-show=\"$store.clock.shift\" x-text=\"'الوردية ' + $store.clock.shift\"></span></span></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "</nav><div class=\"ms-auto flex items-center gap-2.5\"><div class=\"hidden items-center gap-3 pe-1 lg:flex\" title=\"توقيت العمليات (الرياض)\"><span class=\"num font-sign text-[1.3rem] font-semibold leading-none\" x-text=\"$store.clock.time\">--:--:--</span> <span class=\"flex flex-col gap-px leading-none\"><span class=\"num text-[0.7rem] text-strip-mute\" x-text=\"$store.clock.date\"></span> <span class=\"text-[0.7rem] font-bold text-gold-deep\" x-show=\"$store.clock.shift\" x-text=\"'الوردية: ' + $store.clock.shift\"></span></span></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

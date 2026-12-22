@@ -14,8 +14,8 @@ type Shift struct {
 	Start int // minute of day, 0..1439
 }
 
-// Defaults are three 8-hour shifts: 06–14, 14–22, 22–06.
-var Defaults = []Shift{{Name: "أ", Start: 6 * 60}, {Name: "ب", Start: 14 * 60}, {Name: "ج", Start: 22 * 60}}
+// Defaults are the station's three 8-hour shifts: 10–18, 18–02, 02–10.
+var Defaults = []Shift{{Name: "صباحية", Start: 10 * 60}, {Name: "مسائية", Start: 18 * 60}, {Name: "ليلية", Start: 2 * 60}}
 
 // For returns the shift containing minute m. Shifts wrap past midnight:
 // a minute before the earliest start belongs to the latest-starting shift.

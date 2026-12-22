@@ -29,8 +29,12 @@ The host needs only Docker. Go, templ, sqlc, air and Tailwind live in the dev im
 | UI components / pages | `web/templates/*.templ`, `web/styles/input.css`, `web/static/js/app.js` |
 
 - **الكاتب vs ضابط المحطة.** The writer is always the signed-in user and cannot be changed. The officer is chosen per call (ضابط المحطة); the choice made on a new call is remembered for the next new calls in the session. Every create, edit, close, reopen and delete is written to the audit log.
-- **Shifts.** وردية المحطة is computed from the call time. The default is three 8-hour shifts (أ 06–14, ب 14–22, ج 22–06); boundaries can be edited under Admin → القنوات والورديات.
-- **Call duration** (مدة المكالمة) is measured from when the new-call form was opened to the first save.
+- **Shifts.** وردية المحطة is computed from the call time. The default is the station's three 8-hour shifts (صباحية 10–18, مسائية 18–02, ليلية 02–10); boundaries can be edited under Admin → القنوات والورديات.
+- **Times.** Calls are mostly written up after they end, so the time of saving is never used as the time something happened.
+  - The call time runs with the clock until the operator starts writing, then stays; it can be typed. A new incident that is already closed, or has a station on site, needs its call time typed (or «مباشر» pressed, when it really is being logged live).
+  - Every log line has its own time. On a live call it is when the operator tapped; on a call written up later it starts empty. Type `1412`, or `21/5 1412` for another day; Enter goes to the next empty one. A time left empty is stored as unknown.
+  - Times on saved calls can be corrected the same way; corrections are written to the audit log. A time before the call, in the future, or an arrival before its dispatch is refused.
+- **Call duration** (مدة المكالمة) is measured from the operator's first entry to the first save, and only for calls logged live.
 - **Call log = events.** Every save records structured events: received, status changes, party responses, station progress, code and risk changes, and operator notes. Notes can be edited only by their author. The Excel export and the print card render the events as text lines.
 - **Keyboard:** F2–F8 choose the call type; Enter moves to the next field; Ctrl+Enter saves; Alt+1–3 sets the مشعر; Alt+4–7 sets the risk; Alt+N starts a new call; `/` searches. Hold Alt to see the key tips.
 - **AI** (field extraction, voice dictation) is off. `internal/ai` holds the interfaces. To add a provider, implement them and set `AI_PROVIDER` and `AI_API_KEY` on the server; keys never reach the browser.
@@ -66,8 +70,8 @@ SQLite file: `/data/tetra.db` in production (the `app_data` volume) and `devdata
 
 - **Bridge facts:**
   - `call_parties`: one row per requested party or violator, with `response` (`pending`, `responded` or `no_response`) and `responded_at`.
-  - `call_stations`: responding stations with `prepared_at` and `arrived_at`.
-  - `call_events`: the call log as structured rows (`received`, `party_no_response`, `station_arrived`, `code_changed`, `note`, …), each with its time and user.
+  - `call_stations`: responding stations. `is_prepared` and `is_arrived` say whether it happened; `prepared_at` and `arrived_at` say when, and are empty when nobody knew.
+  - `call_events`: the call log as structured rows (`received`, `party_no_response`, `station_arrived`, `code_changed`, `note`, …), each with its time and user. When `is_time_known` is 0, `at` only places the line in the log.
 - **Dimensions:**
   - `users`;
   - `contacts`, each linked to its department and home station, with an `org_type` (`internal`, `contractor`, `external` or `station`) and an `organization`;
@@ -88,6 +92,8 @@ SQLite file: `/data/tetra.db` in production (the `app_data` volume) and `devdata
 | `v_unit_status` | The latest announced status per call-sign. |
 | `v_radio_checks`, `v_violations`, `v_broadcasts` | Ready-made slices of `v_calls`. |
 | `v_contacts`, `v_codes`, `v_audit`, `v_dates` | The directory, the code list, the audit log and a calendar table. |
+
+A `minutes_*` column is empty when either time is unknown. Count what happened with `is_arrived`, `stations_arrived` or `status`, not with the times.
 
 **Connecting Power BI:**
 1. Install the SQLite ODBC driver (http://www.ch-werner.de/sqliteodbc/).

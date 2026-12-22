@@ -83,7 +83,7 @@ func TestIncidentLifecycle(t *testing.T) {
 	in := base(e, directory.TypeIncident, "9.1")
 	in.CallerCode, in.Requested, in.Responses = "مالك2", []string{"أمن 1", "أمن 1", "عين 2"}, nil
 	in.Level, in.Location, in.Site, in.StartedAt = "5 متوسط", "عرفات", "مخيم 45", e.now.Unix()-75
-	in.Stations = []calls.Station{{Name: "محطة سلامة", Prepared: true}, {Name: "عين"}}
+	in.Stations = []calls.Station{{Name: "محطة سلامة", Prepared: true, PreparedAt: clock.TS(e.now)}, {Name: "عين"}}
 	in.NewNotes = []calls.NoteInput{{At: clock.TS(e.now.Add(-time.Minute)), Text: "دخان في المطبخ"}}
 	id, err := e.svc.Save(ctx, e.actor(), in)
 	if err != nil {
@@ -96,16 +96,17 @@ func TestIncidentLifecycle(t *testing.T) {
 	if f.CallerCode != "مالك 2" || f.RequestedCode != "أمن 1 | عين 2" || f.Site != "مخيم 45" || f.Status != calls.StatusOpen {
 		t.Errorf("fields: %+v", f.Call)
 	}
-	if f.WriterName != "راني جمل" || f.OfficerName != "عماد نجدية" || f.Shift != "ج" || *f.DurationSec != 75 {
+	if f.WriterName != "راني جمل" || f.OfficerName != "عماد نجدية" || f.Shift != "مسائية" || *f.DurationSec != 75 {
 		t.Errorf("writer/officer/shift/duration: %q %q %q %v", f.WriterName, f.OfficerName, f.Shift, f.DurationSec)
 	}
-	if got := kinds(f); got != "note,received,station_prepared" {
+	if got := kinds(f); got != "received,note,station_prepared" {
 		t.Errorf("events after create: %s", got)
 	}
 	// party responds, one doesn't; handling starts; code escalates
 	e.now = e.now.Add(4 * time.Minute)
 	in.ID, in.NewNotes = id, nil
 	in.Requested, in.Responses = []string{"أمن 1", "عين 2"}, []string{"responded", "no_response"}
+	in.ResponsesAt, in.StatusAt = []string{clock.TS(e.now), clock.TS(e.now)}, clock.TS(e.now)
 	in.Status, in.CaseCode, in.Level = calls.StatusInProgress, "11.3", "10 مرتفع"
 	if _, err := e.svc.Save(ctx, e.actor(), in); err != nil {
 		t.Fatal(err)
@@ -121,7 +122,7 @@ func TestIncidentLifecycle(t *testing.T) {
 	}
 	// close (needs an outcome), then reopen
 	e.now = e.now.Add(10 * time.Minute)
-	in.Status = calls.StatusClosed
+	in.Status, in.StatusAt = calls.StatusClosed, clock.TS(e.now)
 	if _, err := e.svc.Save(ctx, e.actor(), in); !errors.As(err, new(calls.FieldErrors)) {
 		t.Fatalf("closing without outcome: want field error, got %v", err)
 	}
@@ -289,10 +290,11 @@ func TestLegacyImportMapsTypes(t *testing.T) {
 	rows := []calls.ImportRow{
 		{Date: "2025-06-05", Time: "08:00:00", Officer: "عماد نجدية", CallerCode: "عين 3", CaseCode: "تجربة جهاز", Log: "تجربة الجهاز من قبل عين 3"},
 		{Date: "2025-06-05", Time: "08:05:00", CallerCode: "سلامة 1", CaseCode: "دخول على الشبكة"},
-		{Date: "2025-06-05", Time: "08:10:00", CallerCode: "سلامة 1", CaseCode: "9.1", Level: "5 متوسط", Location: "منى", Status: calls.StatusClosed},
+		{Date: "2025-06-05", Time: "08:10:00", CallerCode: "سلامة 1", CaseCode: "9.1", Level: "5 متوسط", Location: "منى", Status: calls.StatusClosed, ClosedAt: "2025-06-05 09:40:12"},
 		{Date: "2025-06-05", Time: "08:20:00", CallerCode: "تسليم 1", Requested: "أمن 1", CaseCode: "لم يستجب"},
+		{Date: "2025-06-05", Time: "08:30:00", CallerCode: "سلامة 1", CaseCode: "9.1", Status: calls.StatusClosed, ClosedAt: "2025-06-05"},
 	}
-	want := []string{directory.TypeRadioCheck, directory.TypeUnitStatus, directory.TypeIncident, directory.TypeRequest}
+	want := []string{directory.TypeRadioCheck, directory.TypeUnitStatus, directory.TypeIncident, directory.TypeRequest, directory.TypeIncident}
 	for i, r := range rows {
 		var id int64
 		err := e.d.Tx(ctx, func(q *gen.Queries) error {
@@ -306,6 +308,15 @@ func TestLegacyImportMapsTypes(t *testing.T) {
 		f, _ := e.svc.Get(ctx, id)
 		if f.Type != want[i] {
 			t.Errorf("row %d: type %q, want %q", i, f.Type, want[i])
+		}
+		if i == 0 && (f.ClosedAt == nil || *f.ClosedAt != "2025-06-05 08:00:00") {
+			t.Errorf("a radio check closes at its call time: %v", f.ClosedAt)
+		}
+		if i == 2 && (f.ClosedAt == nil || *f.ClosedAt != r.ClosedAt) {
+			t.Errorf("closing time lost: %v", f.ClosedAt)
+		}
+		if i == 4 && (f.Status != calls.StatusClosed || f.ClosedAt != nil) {
+			t.Errorf("a closing date alone is not a closing time: %q %v", f.Status, f.ClosedAt)
 		}
 		if i == 3 && f.NoResponse != 1 {
 			t.Errorf("لم يستجب should mark the party: %+v", f.Parties)
@@ -336,7 +347,7 @@ func TestPlaceUnitsOutcomeAgencies(t *testing.T) {
 	if f.Location != "منى" || f.PlaceCode != "17/404" || f.PlaceBlock != "مربع 80" || f.Lat == nil || f.MalikRef != "12345" {
 		t.Errorf("place: loc=%q code=%q block=%q lat=%v malik=%q", f.Location, f.PlaceCode, f.PlaceBlock, f.Lat, f.MalikRef)
 	}
-	if len(f.Stations) != 1 || f.Stations[0].PreparedAt == nil || len(f.Stations[0].Units) != 1 || f.Stations[0].Units[0].Code != "إسكان 2" {
+	if len(f.Stations) != 1 || !f.Stations[0].Prepared || len(f.Stations[0].Units) != 1 || f.Stations[0].Units[0].Code != "إسكان 2" {
 		t.Errorf("stations/units: %+v", f.Stations)
 	}
 	if strings.Join(f.Agencies, "|") != "مديرية الدفاع المدني" {
@@ -349,7 +360,7 @@ func TestPlaceUnitsOutcomeAgencies(t *testing.T) {
 	// arrive + close as a false alarm
 	e.now = e.now.Add(6 * time.Minute)
 	in.ID = id
-	in.Stations[0].Units = []calls.Unit{{Code: "إسكان 2", Arrived: true}}
+	in.Stations[0].Units = []calls.Unit{{Code: "إسكان 2", Arrived: true, ArrivedAt: clock.TS(e.now)}}
 	in.Status, in.Outcome = calls.StatusClosed, "false_alarm"
 	if _, err := e.svc.Save(ctx, e.actor(), in); err != nil {
 		t.Fatal(err)

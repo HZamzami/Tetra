@@ -58,7 +58,7 @@ templ Header(s auth.Session, active string) {
 				<span class="num font-sign text-[1.3rem] font-semibold leading-none" x-text="$store.clock.time">--:--:--</span>
 				<span class="flex flex-col gap-px leading-none">
 					<span class="num text-[0.7rem] text-strip-mute" x-text="$store.clock.date"></span>
-					<span class="text-[0.7rem] font-bold text-gold-deep" x-show="$store.clock.shift" x-text="'الوردية ' + $store.clock.shift"></span>
+					<span class="text-[0.7rem] font-bold text-gold-deep" x-show="$store.clock.shift" x-text="'الوردية: ' + $store.clock.shift"></span>
 				</span>
 			</div>
 			@ThemeToggle()

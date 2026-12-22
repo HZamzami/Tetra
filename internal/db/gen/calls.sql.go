@@ -51,7 +51,8 @@ func (q *Queries) AddCallParty(ctx context.Context, arg AddCallPartyParams) erro
 }
 
 const addCallStation = `-- name: AddCallStation :exec
-INSERT INTO call_stations (call_id, station_id, pos, source, prepared_at, arrived_at) VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO call_stations (call_id, station_id, pos, source, is_prepared, prepared_at, is_arrived, arrived_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type AddCallStationParams struct {
@@ -59,7 +60,9 @@ type AddCallStationParams struct {
 	StationID  int64   `json:"station_id"`
 	Pos        int64   `json:"pos"`
 	Source     string  `json:"source"`
+	IsPrepared int64   `json:"is_prepared"`
 	PreparedAt *string `json:"prepared_at"`
+	IsArrived  int64   `json:"is_arrived"`
 	ArrivedAt  *string `json:"arrived_at"`
 }
 
@@ -69,15 +72,17 @@ func (q *Queries) AddCallStation(ctx context.Context, arg AddCallStationParams) 
 		arg.StationID,
 		arg.Pos,
 		arg.Source,
+		arg.IsPrepared,
 		arg.PreparedAt,
+		arg.IsArrived,
 		arg.ArrivedAt,
 	)
 	return err
 }
 
 const addCallStationUnit = `-- name: AddCallStationUnit :exec
-INSERT INTO call_station_units (call_id, station_id, contact_id, contact_code, pos, prepared_at, arrived_at)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO call_station_units (call_id, station_id, contact_id, contact_code, pos, is_prepared, prepared_at, is_arrived, arrived_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type AddCallStationUnitParams struct {
@@ -86,7 +91,9 @@ type AddCallStationUnitParams struct {
 	ContactID   *int64  `json:"contact_id"`
 	ContactCode string  `json:"contact_code"`
 	Pos         int64   `json:"pos"`
+	IsPrepared  int64   `json:"is_prepared"`
 	PreparedAt  *string `json:"prepared_at"`
+	IsArrived   int64   `json:"is_arrived"`
 	ArrivedAt   *string `json:"arrived_at"`
 }
 
@@ -97,7 +104,9 @@ func (q *Queries) AddCallStationUnit(ctx context.Context, arg AddCallStationUnit
 		arg.ContactID,
 		arg.ContactCode,
 		arg.Pos,
+		arg.IsPrepared,
 		arg.PreparedAt,
+		arg.IsArrived,
 		arg.ArrivedAt,
 	)
 	return err
@@ -468,12 +477,13 @@ func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) error 
 }
 
 const insertEvent = `-- name: InsertEvent :exec
-INSERT INTO call_events (call_id, at, kind, user_id, contact_code, station_id, detail) VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO call_events (call_id, at, is_time_known, kind, user_id, contact_code, station_id, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertEventParams struct {
 	CallID      int64  `json:"call_id"`
 	At          string `json:"at"`
+	IsTimeKnown int64  `json:"is_time_known"`
 	Kind        string `json:"kind"`
 	UserID      int64  `json:"user_id"`
 	ContactCode string `json:"contact_code"`
@@ -485,6 +495,7 @@ func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) error 
 	_, err := q.db.ExecContext(ctx, insertEvent,
 		arg.CallID,
 		arg.At,
+		arg.IsTimeKnown,
 		arg.Kind,
 		arg.UserID,
 		arg.ContactCode,
@@ -617,7 +628,7 @@ func (q *Queries) ListCallAudit(ctx context.Context, callID *int64) ([]ListCallA
 }
 
 const listCallStationUnits = `-- name: ListCallStationUnits :many
-SELECT u.station_id, st.name_ar AS station, u.contact_code, u.pos, u.prepared_at, u.arrived_at
+SELECT u.station_id, st.name_ar AS station, u.contact_code, u.pos, u.is_prepared, u.prepared_at, u.is_arrived, u.arrived_at
 FROM call_station_units u JOIN stations st ON st.id = u.station_id
 WHERE u.call_id = ?
 ORDER BY u.station_id, u.pos
@@ -628,7 +639,9 @@ type ListCallStationUnitsRow struct {
 	Station     string  `json:"station"`
 	ContactCode string  `json:"contact_code"`
 	Pos         int64   `json:"pos"`
+	IsPrepared  int64   `json:"is_prepared"`
 	PreparedAt  *string `json:"prepared_at"`
+	IsArrived   int64   `json:"is_arrived"`
 	ArrivedAt   *string `json:"arrived_at"`
 }
 
@@ -646,7 +659,9 @@ func (q *Queries) ListCallStationUnits(ctx context.Context, callID int64) ([]Lis
 			&i.Station,
 			&i.ContactCode,
 			&i.Pos,
+			&i.IsPrepared,
 			&i.PreparedAt,
+			&i.IsArrived,
 			&i.ArrivedAt,
 		); err != nil {
 			return nil, err
@@ -663,7 +678,7 @@ func (q *Queries) ListCallStationUnits(ctx context.Context, callID int64) ([]Lis
 }
 
 const listCallStations = `-- name: ListCallStations :many
-SELECT s.station_id, st.name_ar AS station, s.pos, s.source, s.prepared_at, s.arrived_at
+SELECT s.station_id, st.name_ar AS station, s.pos, s.source, s.is_prepared, s.prepared_at, s.is_arrived, s.arrived_at
 FROM call_stations s JOIN stations st ON st.id = s.station_id
 WHERE s.call_id = ?
 ORDER BY s.pos
@@ -674,7 +689,9 @@ type ListCallStationsRow struct {
 	Station    string  `json:"station"`
 	Pos        int64   `json:"pos"`
 	Source     string  `json:"source"`
+	IsPrepared int64   `json:"is_prepared"`
 	PreparedAt *string `json:"prepared_at"`
+	IsArrived  int64   `json:"is_arrived"`
 	ArrivedAt  *string `json:"arrived_at"`
 }
 
@@ -692,7 +709,9 @@ func (q *Queries) ListCallStations(ctx context.Context, callID int64) ([]ListCal
 			&i.Station,
 			&i.Pos,
 			&i.Source,
+			&i.IsPrepared,
 			&i.PreparedAt,
+			&i.IsArrived,
 			&i.ArrivedAt,
 		); err != nil {
 			return nil, err
@@ -886,7 +905,7 @@ func (q *Queries) ListCallViews(ctx context.Context, arg ListCallViewsParams) ([
 }
 
 const listEventsForCalls = `-- name: ListEventsForCalls :many
-SELECT e.id, e.call_id, e.at, e.kind, e.user_id, u.display_name AS user_name, e.contact_code,
+SELECT e.id, e.call_id, e.at, e.is_time_known, e.kind, e.user_id, u.display_name AS user_name, e.contact_code,
        CAST(COALESCE(st.name_ar, '') AS TEXT) AS station, e.detail
 FROM call_events e
 JOIN users u ON u.id = e.user_id
@@ -899,6 +918,7 @@ type ListEventsForCallsRow struct {
 	ID          int64  `json:"id"`
 	CallID      int64  `json:"call_id"`
 	At          string `json:"at"`
+	IsTimeKnown int64  `json:"is_time_known"`
 	Kind        string `json:"kind"`
 	UserID      int64  `json:"user_id"`
 	UserName    string `json:"user_name"`
@@ -930,6 +950,7 @@ func (q *Queries) ListEventsForCalls(ctx context.Context, ids []int64) ([]ListEv
 			&i.ID,
 			&i.CallID,
 			&i.At,
+			&i.IsTimeKnown,
 			&i.Kind,
 			&i.UserID,
 			&i.UserName,
@@ -1139,6 +1160,23 @@ func (q *Queries) ListUnitStatusCalls(ctx context.Context, arg ListUnitStatusCal
 	return items, nil
 }
 
+const moveReceivedEvent = `-- name: MoveReceivedEvent :exec
+UPDATE call_events SET at = ?1
+WHERE call_id = ?2 AND (kind = 'received' OR (is_time_known = 0 AND at < ?1))
+`
+
+type MoveReceivedEventParams struct {
+	CalledAt string `json:"called_at"`
+	CallID   int64  `json:"call_id"`
+}
+
+// The call time was corrected: the first line follows it, and no line whose
+// time is unknown may sort before it.
+func (q *Queries) MoveReceivedEvent(ctx context.Context, arg MoveReceivedEventParams) error {
+	_, err := q.db.ExecContext(ctx, moveReceivedEvent, arg.CalledAt, arg.CallID)
+	return err
+}
+
 const setCallGeo = `-- name: SetCallGeo :exec
 UPDATE calls SET latitude = ?, longitude = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL
 `
@@ -1156,6 +1194,27 @@ func (q *Queries) SetCallGeo(ctx context.Context, arg SetCallGeoParams) error {
 		arg.Longitude,
 		arg.UpdatedAt,
 		arg.ID,
+	)
+	return err
+}
+
+const setEventTime = `-- name: SetEventTime :exec
+UPDATE call_events SET at = ?, is_time_known = ? WHERE id = ? AND call_id = ?
+`
+
+type SetEventTimeParams struct {
+	At          string `json:"at"`
+	IsTimeKnown int64  `json:"is_time_known"`
+	ID          int64  `json:"id"`
+	CallID      int64  `json:"call_id"`
+}
+
+func (q *Queries) SetEventTime(ctx context.Context, arg SetEventTimeParams) error {
+	_, err := q.db.ExecContext(ctx, setEventTime,
+		arg.At,
+		arg.IsTimeKnown,
+		arg.ID,
+		arg.CallID,
 	)
 	return err
 }

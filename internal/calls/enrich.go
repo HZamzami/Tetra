@@ -159,11 +159,11 @@ func hhmm(pairs ...string) string {
 
 // unitTime places an HH:MM written in the log on the day nearest the call
 // time: a call at 23:50 and "00:16" is the next day; a row logged at 01:37 for
-// an arrival at "00:16" is the same day.
-func unitTime(calledAt, clk string) string {
+// an arrival at "00:16" is the same day. nil when the log gave no time.
+func unitTime(calledAt, clk string) *string {
 	t, err := clock.Parse(calledAt)
 	if err != nil || clk == "" {
-		return calledAt
+		return nil
 	}
 	h, _ := strconv.Atoi(clk[:2])
 	m, _ := strconv.Atoi(clk[3:])
@@ -173,7 +173,7 @@ func unitTime(calledAt, clk string) string {
 			best = c
 		}
 	}
-	return clock.TS(best)
+	return clock.Ptr(best)
 }
 
 // EnrichReport counts what the backfill found.
@@ -316,11 +316,11 @@ func (s *Service) enrichOne(ctx context.Context, q *gen.Queries, r gen.ListImpor
 	}
 
 	if incident && r.Stations == 0 && (len(l.Prepared)+len(l.Arrived)+len(l.Units)) > 0 {
-		// Times the log did not state are stored as the call time; the reporting
-		// views treat that as unknown (see 0007_bi_views_v2.sql).
+		// Times the log did not state are stored as unknown.
 		type stRow struct {
-			prep, arr *string
-			units     []LegacyUnit
+			prepared, arrived bool
+			arrivedAt         *string // first known arrival
+			units             []LegacyUnit
 		}
 		order := []string{}
 		sts := map[string]*stRow{}
@@ -331,24 +331,18 @@ func (s *Service) enrichOne(ctx context.Context, q *gen.Queries, r gen.ListImpor
 			}
 			return sts[name]
 		}
-		called := r.CalledAt
 		for _, n := range l.Prepared {
-			get(n).prep = &called
+			get(n).prepared = true
 		}
 		for _, n := range l.Arrived {
 			x := get(n)
-			x.prep, x.arr = &called, &called
+			x.prepared, x.arrived = true, true
 		}
 		for _, u := range l.Units {
 			x := get(u.Station)
 			x.units = append(x.units, u)
-			at := unitTime(called, u.Clock)
-			if x.prep == nil {
-				x.prep = &called
-			}
-			if x.arr == nil || at < *x.arr || *x.arr == called {
-				x.arr = &at
-			}
+			x.prepared, x.arrived = true, true
+			x.arrivedAt = earliest(x.arrivedAt, unitTime(r.CalledAt, u.Clock))
 		}
 		if apply {
 			for i, name := range order {
@@ -357,17 +351,17 @@ func (s *Service) enrichOne(ctx context.Context, q *gen.Queries, r gen.ListImpor
 					continue
 				}
 				x := sts[name]
-				if err := q.AddCallStation(ctx, gen.AddCallStationParams{CallID: r.ID, StationID: sid, Pos: int64(i), Source: "main", PreparedAt: x.prep, ArrivedAt: x.arr}); err != nil {
+				if err := q.AddCallStation(ctx, gen.AddCallStationParams{CallID: r.ID, StationID: sid, Pos: int64(i), Source: "main",
+					IsPrepared: flag(x.prepared), IsArrived: flag(x.arrived), ArrivedAt: x.arrivedAt}); err != nil {
 					return err
 				}
 				for j, u := range x.units {
-					at := unitTime(called, u.Clock)
 					var cid *int64
 					if c, ok := s.dir.Contact(u.Code); ok {
 						cid = &c.ID
 					}
 					if err := q.AddCallStationUnit(ctx, gen.AddCallStationUnitParams{CallID: r.ID, StationID: sid, ContactID: cid,
-						ContactCode: u.Code, Pos: int64(j), PreparedAt: &called, ArrivedAt: &at}); err != nil {
+						ContactCode: u.Code, Pos: int64(j), IsPrepared: 1, IsArrived: 1, ArrivedAt: unitTime(r.CalledAt, u.Clock)}); err != nil {
 						return err
 					}
 				}

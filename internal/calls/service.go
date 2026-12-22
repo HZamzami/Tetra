@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,19 +20,25 @@ import (
 	"github.com/HZamzami/tetra/internal/shift"
 )
 
+// Station is a responding station. Its times, like every …At in Input, are as
+// the operator gave them (see timeReader.read); "" = it happened, time unknown.
 type Station struct {
-	Name     string
-	Prepared bool
-	Arrived  bool
-	Source   string // main | peek | party
-	Units    []Unit // which call-signs of the station (optional)
+	Name       string
+	Prepared   bool
+	Arrived    bool
+	PreparedAt string
+	ArrivedAt  string
+	Source     string // main | peek | party
+	Units      []Unit // which call-signs of the station (optional)
 }
 
 // Unit is one call-sign of a responding station (اسكان 20 of محطة إسكان).
 type Unit struct {
-	Code     string
-	Prepared bool
-	Arrived  bool
+	Code       string
+	Prepared   bool
+	Arrived    bool
+	PreparedAt string
+	ArrivedAt  string
 }
 
 // NoteInput is a new operator note; NoteEdit changes/deletes an existing one.
@@ -57,6 +64,7 @@ type Input struct {
 	CallerCode  string
 	Requested   []string
 	Responses   []string // parallel to Requested: pending | responded | no_response
+	ResponsesAt []string // parallel to Requested: when each answered, or was given up on
 	CaseCode    string
 	Level       string
 	Location    string
@@ -68,9 +76,12 @@ type Input struct {
 	NewNotes    []NoteInput
 	NoteEdits   []NoteEdit
 	Status      string // Arabic label
+	StatusAt    string // when Status changed to its new value
 	MalikRef    string
 	Stations    []Station
 	StartedAt   int64
+	TimeEdits   []TimeEdit
+	TimeGuessed bool     // Date/Time are just when the form was filled in; the operator did not confirm them
 	Outcome     string   // outcome code, required when an incident is closed
 	DuplicateOf int64    // with outcome "duplicate": the earlier call
 	Agencies    []string // external agencies involved (contact codes)
@@ -125,26 +136,29 @@ func (s *Service) Validate(in *Input) FieldErrors {
 	in.CallerCode = directory.CleanCode(in.CallerCode)
 	in.CaseCode = strings.TrimSpace(in.CaseCode)
 	in.Site = directory.CleanText(in.Site)
-	var req, resp []string
+	var req, resp, respAt []string
 	for i, r := range in.Requested {
 		r = directory.CleanCode(r)
 		if r == "" || r == in.CallerCode || contains(req, r) {
 			continue
 		}
 		req = append(req, r)
-		x := "pending"
+		x, at := "pending", ""
 		if i < len(in.Responses) && (in.Responses[i] == "responded" || in.Responses[i] == "no_response") {
 			x = in.Responses[i]
+			if i < len(in.ResponsesAt) {
+				at = in.ResponsesAt[i]
+			}
 		}
-		resp = append(resp, x)
+		resp, respAt = append(resp, x), append(respAt, at)
 	}
 	if !usesRequested(in.Type) {
-		req, resp = nil, nil
+		req, resp, respAt = nil, nil, nil
 	}
 	if !usesCaller(in.Type) {
 		in.CallerCode = ""
 	}
-	in.Requested, in.Responses = req, resp
+	in.Requested, in.Responses, in.ResponsesAt = req, resp, respAt
 	if in.Status != StatusClosed && in.Status != StatusInProgress {
 		in.Status = StatusOpen
 	}
@@ -199,6 +213,19 @@ func (s *Service) Validate(in *Input) FieldErrors {
 	} else if len(in.Time) == 5 {
 		in.Time += ":00"
 	}
+	if fe["date"] == "" && fe["time"] == "" {
+		called, err := clock.Parse(in.Date + " " + in.Time)
+		switch {
+		case err != nil:
+			fe["time"] = "الوقت غير صحيح"
+		case called.Sub(s.Now()) > clockSkew:
+			fe["time"] = "وقت النداء لم يأتِ بعد"
+		case in.TimeGuessed && in.ID == 0 && in.Type == directory.TypeIncident && in.looksFinished():
+			// Every response time is measured from the call time, so a finished
+			// incident must not silently get the moment it was written up.
+			fe["time"] = "متى كان النداء؟ اكتب وقته، أو اضغط «مباشر» إن كنت تسجّله لحظة حدوثه"
+		}
+	}
 	if usesCaller(in.Type) && in.CallerCode == "" && in.Type != directory.TypeIncident && in.Type != directory.TypeViolation {
 		fe["caller"] = "اختر رمز المتصل"
 	}
@@ -228,6 +255,11 @@ func (s *Service) Validate(in *Input) FieldErrors {
 		return nil
 	}
 	return fe
+}
+
+// looksFinished says the incident had already been handled when it was entered.
+func (in *Input) looksFinished() bool {
+	return in.Status == StatusClosed || slices.ContainsFunc(in.Stations, func(st Station) bool { return st.Arrived })
 }
 
 // cleanStations keeps each station once and each unit once, with units
@@ -317,89 +349,178 @@ func (s *Service) Save(ctx context.Context, actor Actor, in Input) (int64, error
 		callerID = &c.ID
 	}
 
-	// lifecycle
-	prevStatus := ""
-	var ackAt, progAt, closedAt *string
-	if prev != nil {
-		prevStatus, ackAt, progAt, closedAt = prev.Status, prev.AcknowledgedAt, prev.InProgressAt, prev.ClosedAt
+	calledAt := in.Date + " " + in.Time
+	called, err := clock.Parse(calledAt)
+	if err != nil {
+		return 0, FieldErrors{"time": "الوقت غير صحيح"}
 	}
-	type ev struct {
-		kind, contact, detail, at string
-		station                   *int64
-	}
-	var events []ev
-	add := func(kind, contact, detail string, station *int64) {
-		events = append(events, ev{kind, contact, detail, nowTS, station})
-	}
-	if prev == nil {
-		events = append(events, ev{kind: "received", detail: in.CaseCode, at: nowTS})
-	}
-	if in.Status != prevStatus {
-		switch in.Status {
-		case StatusInProgress:
-			if progAt == nil {
-				progAt = &nowTS
-			}
-			closedAt = nil
-			add("in_progress", "", "", nil)
-		case StatusClosed:
-			closedAt = &nowTS
-			if prev != nil || ct.DefaultStatus == "open" {
-				add("closed", "", OutcomeLabel(in.Outcome), nil)
-			}
-		case StatusOpen:
-			closedAt = nil
-			if prevStatus == StatusClosed {
-				add("reopened", "", "", nil)
-			}
-		}
-	}
-	if prev != nil && prev.CaseCode != in.CaseCode {
-		add("code_changed", "", prev.CaseCode+" ← "+in.CaseCode, nil)
-	}
-	if prev != nil && prev.Level != in.Level && in.Level != "" {
-		add("risk_changed", "", strings.TrimSpace(prev.Level+" ← "+in.Level), nil)
-	}
+	times := timeReader{called: called, now: now}
 
-	// parties: keep first response time; first response acknowledges the call
+	prevStatus := ""
+	var fixes []timeFix
+	var ackAt, progAt, closedAt *string
 	prevResp := map[string]Party{}
+	prevSt := map[int64]StationState{}
+	prevUnit := map[string]UnitState{}
+	logEnd := calledAt // lines whose time is unknown go after what is already logged
 	if prev != nil {
+		fixes = prev.correctTimes(&times, in.TimeEdits, actor.ID)
+		prevStatus, ackAt, progAt, closedAt = prev.Status, prev.AcknowledgedAt, prev.InProgressAt, prev.ClosedAt
 		for _, p := range prev.Parties {
 			prevResp[p.Code] = p
 		}
-	}
-	respAt := make([]*string, len(in.Requested))
-	for i, code := range in.Requested {
-		old, had := prevResp[code]
-		if had && old.Response == in.Responses[i] {
-			respAt[i] = old.RespondedAt
-			continue
-		}
-		if in.Responses[i] == "pending" {
-			continue
-		}
-		respAt[i] = &nowTS
-		if in.Responses[i] == "responded" {
-			add("party_responded", code, "", nil)
-			if ackAt == nil {
-				ackAt = &nowTS
-			}
-		} else {
-			add("party_no_response", code, "", nil)
-		}
-	}
-
-	prevSt := map[int64]StationState{}
-	prevUnit := map[string]UnitState{}
-	if prev != nil {
 		for _, st := range prev.Stations {
 			prevSt[st.StationID] = st
 			for _, u := range st.Units {
 				prevUnit[fmt.Sprint(st.StationID)+"|"+u.Code] = u
 			}
 		}
+		for _, e := range prev.Events {
+			logEnd = max(logEnd, e.At)
+		}
 	}
-	calledAt := in.Date + " " + in.Time
+
+	var events []gen.InsertEventParams
+	add := func(kind, contact, detail string, station *int64, at *string, after string) {
+		e := gen.InsertEventParams{At: after, Kind: kind, UserID: actor.ID, ContactCode: contact, StationID: station, Detail: detail}
+		if at != nil {
+			e.At, e.IsTimeKnown = *at, 1
+		}
+		events = append(events, e)
+	}
+	if prev == nil {
+		add("received", "", in.CaseCode, nil, &calledAt, "")
+	}
+	if prev != nil && prev.CaseCode != in.CaseCode {
+		add("code_changed", "", prev.CaseCode+" ← "+in.CaseCode, nil, &nowTS, "")
+	}
+	if prev != nil && prev.Level != in.Level && in.Level != "" {
+		add("risk_changed", "", strings.TrimSpace(prev.Level+" ← "+in.Level), nil, &nowTS, "")
+	}
+
+	// parties: the earliest known answer acknowledges the call
+	respAt := make([]*string, len(in.Requested))
+	var answers []*string
+	answered := false
+	for i, code := range in.Requested {
+		resp, old := in.Responses[i], prevResp[code]
+		at, isNew := times.step(resp != "pending", old.Response == resp, old.RespondedAt, "رد "+code, in.ResponsesAt[i])
+		respAt[i] = at
+		if resp == "responded" {
+			answered, answers = true, append(answers, at)
+		}
+		if isNew {
+			add("party_"+resp, code, "", nil, at, logEnd)
+		}
+	}
+	if answered {
+		ackAt = earliest(answers...)
+	}
+
+	// stations: a station's own time is the first of its units'
+	type stationRow struct {
+		station gen.AddCallStationParams
+		units   []gen.AddCallStationUnitParams
+	}
+	var stations []stationRow
+	seen := map[int64]bool{}
+	for i, st := range in.Stations {
+		sid, ok := s.dir.StationID(st.Name)
+		if !ok || seen[sid] {
+			continue
+		}
+		seen[sid] = true
+		old := prevSt[sid]
+		row := stationRow{station: gen.AddCallStationParams{StationID: sid, Pos: int64(i), Source: "main",
+			IsPrepared: flag(st.Prepared || st.Arrived), IsArrived: flag(st.Arrived)}}
+		if st.Source == "peek" || st.Source == "party" {
+			row.station.Source = st.Source
+		}
+		// Units first: "تم تحضير اسكان 20 (محطة إسكان)" says who, so the station
+		// line is only logged when no unit was named.
+		var preps, arrs []*string
+		unitPrep, unitArr := false, false
+		for j, u := range st.Units {
+			ou := prevUnit[fmt.Sprint(sid)+"|"+u.Code]
+			prep, newPrep := times.step(u.Prepared, ou.Prepared, ou.PreparedAt, "تحضير "+u.Code, u.PreparedAt)
+			arr, newArr := times.step(u.Arrived, ou.Arrived, ou.ArrivedAt, "وصول "+u.Code, u.ArrivedAt)
+			times.inOrder(u.Code, prep, arr)
+			if newPrep {
+				add("station_prepared", u.Code, "", &sid, prep, logEnd)
+			}
+			if newArr {
+				add("station_arrived", u.Code, "", &sid, arr, lastOf(logEnd, prep))
+			}
+			unitPrep, unitArr = unitPrep || newPrep, unitArr || newArr
+			preps, arrs = append(preps, prep), append(arrs, arr)
+			c, _ := s.dir.Contact(u.Code)
+			row.units = append(row.units, gen.AddCallStationUnitParams{StationID: sid, ContactID: &c.ID, ContactCode: u.Code, Pos: int64(j),
+				IsPrepared: flag(u.Prepared), PreparedAt: prep, IsArrived: flag(u.Arrived), ArrivedAt: arr})
+		}
+		prep, newPrep := times.step(st.Prepared || st.Arrived, old.Prepared || unitPrep, old.PreparedAt, "تحضير "+st.Name, st.PreparedAt)
+		arr, newArr := times.step(st.Arrived, old.Arrived || unitArr, old.ArrivedAt, "وصول "+st.Name, st.ArrivedAt)
+		if newPrep {
+			add("station_prepared", "", "", &sid, prep, logEnd)
+		}
+		if newArr {
+			add("station_arrived", "", "", &sid, arr, lastOf(logEnd, prep))
+		}
+		row.station.PreparedAt = earliest(append(preps, prep)...)
+		row.station.ArrivedAt = earliest(append(arrs, arr)...)
+		if len(st.Units) == 0 {
+			times.inOrder(st.Name, prep, arr)
+		}
+		stations = append(stations, row)
+	}
+
+	for _, n := range in.NewNotes {
+		if text := strings.TrimSpace(n.Text); text != "" {
+			add("note", "", text, nil, times.read("«"+text+"»", n.At), logEnd)
+		}
+	}
+
+	// status last: it closes the log
+	instant := ct.DefaultStatus == "closed"
+	if in.Status != prevStatus {
+		for _, e := range events {
+			logEnd = max(logEnd, e.At)
+		}
+		switch in.Status {
+		case StatusInProgress:
+			at := times.read("بدء المعالجة", in.StatusAt)
+			if progAt == nil {
+				progAt = at
+			}
+			closedAt = nil
+			add("in_progress", "", "", nil, at, logEnd)
+		case StatusClosed:
+			if prev == nil && instant {
+				closedAt = &calledAt // over as soon as it was said
+				break
+			}
+			closedAt = times.read("الإغلاق", in.StatusAt)
+			add("closed", "", OutcomeLabel(in.Outcome), nil, closedAt, logEnd)
+		case StatusOpen:
+			closedAt = nil
+			if prevStatus == StatusClosed {
+				add("reopened", "", "", nil, times.read("إعادة الفتح", in.StatusAt), logEnd)
+			}
+		}
+	} else if instant && prev != nil && prev.ClosedAt != nil && *prev.ClosedAt == prev.CalledAt {
+		closedAt = &calledAt
+	}
+	if len(times.errs) > 0 {
+		return 0, FieldErrors{"times": strings.Join(times.errs, " · ")}
+	}
+	if prev != nil && calledAt != prev.CalledAt {
+		first := earliest(append([]*string{progAt, closedAt}, respAt...)...)
+		for _, row := range stations {
+			first = earliest(first, row.station.PreparedAt, row.station.ArrivedAt)
+		}
+		if first != nil && *first < calledAt {
+			return 0, FieldErrors{"time": "وقت النداء بعد أوقات مسجلة في السجل. صحّحها أيضًا"}
+		}
+	}
 
 	// A picked place brings its coordinates unless the operator set their own.
 	if in.Lat == nil && in.PlaceID != 0 {
@@ -426,7 +547,9 @@ func (s *Service) Save(ctx context.Context, actor Actor, in Input) (int64, error
 			var started *string
 			if in.StartedAt > 0 {
 				started = clock.Ptr(time.Unix(in.StartedAt, 0))
-				if d := now.Unix() - in.StartedAt; d >= 0 && d <= 24*3600 {
+				// Filling in the form took as long as the call only when it was live.
+				late := time.Unix(in.StartedAt, 0).Sub(called) >= lateAfter
+				if d := now.Unix() - in.StartedAt; !late && d >= 0 && d <= 24*3600 {
 					dur = &d
 				}
 			}
@@ -479,52 +602,15 @@ func (s *Service) Save(ctx context.Context, actor Actor, in Input) (int64, error
 		if err := q.DeleteCallStationUnits(ctx, id); err != nil {
 			return err
 		}
-		seen := map[int64]bool{}
-		for i, st := range in.Stations {
-			sid, ok := s.dir.StationID(st.Name)
-			if !ok || seen[sid] {
-				continue
-			}
-			seen[sid] = true
-			src := "main"
-			if st.Source == "peek" || st.Source == "party" {
-				src = st.Source
-			}
-			old := prevSt[sid]
-			prep := keepOrStamp(st.Prepared || st.Arrived, old.PreparedAt, nowTS)
-			arr := keepOrStamp(st.Arrived, old.ArrivedAt, nowTS)
-			sidCopy := sid
-			// Units first: "تم تحضير اسكان 20 (محطة إسكان)" says who, so the station
-			// line is only logged when no unit was named.
-			unitPrep, unitArr := false, false
-			for j, u := range st.Units {
-				ou := prevUnit[fmt.Sprint(sid)+"|"+u.Code]
-				up := keepOrStamp(u.Prepared, ou.PreparedAt, nowTS)
-				ua := keepOrStamp(u.Arrived, ou.ArrivedAt, nowTS)
-				if up != nil && ou.PreparedAt == nil {
-					events = append(events, ev{"station_prepared", u.Code, "", nowTS, &sidCopy})
-					unitPrep = true
-				}
-				if ua != nil && ou.ArrivedAt == nil {
-					events = append(events, ev{"station_arrived", u.Code, "", nowTS, &sidCopy})
-					unitArr = true
-				}
-				var cid *int64
-				if c, ok := s.dir.Contact(u.Code); ok {
-					cid = &c.ID
-				}
-				if err := q.AddCallStationUnit(ctx, gen.AddCallStationUnitParams{CallID: id, StationID: sid, ContactID: cid,
-					ContactCode: u.Code, Pos: int64(j), PreparedAt: up, ArrivedAt: ua}); err != nil {
+		for _, row := range stations {
+			for _, u := range row.units {
+				u.CallID = id
+				if err := q.AddCallStationUnit(ctx, u); err != nil {
 					return err
 				}
 			}
-			if prep != nil && old.PreparedAt == nil && !unitPrep {
-				events = append(events, ev{"station_prepared", "", "", nowTS, &sidCopy})
-			}
-			if arr != nil && old.ArrivedAt == nil && !unitArr {
-				events = append(events, ev{"station_arrived", "", "", nowTS, &sidCopy})
-			}
-			if err := q.AddCallStation(ctx, gen.AddCallStationParams{CallID: id, StationID: sid, Pos: int64(i), Source: src, PreparedAt: prep, ArrivedAt: arr}); err != nil {
+			row.station.CallID = id
+			if err := q.AddCallStation(ctx, row.station); err != nil {
 				return err
 			}
 		}
@@ -541,20 +627,18 @@ func (s *Service) Save(ctx context.Context, actor Actor, in Input) (int64, error
 			}
 		}
 		for _, e := range events {
-			if err := q.InsertEvent(ctx, gen.InsertEventParams{CallID: id, At: e.at, Kind: e.kind, UserID: actor.ID, ContactCode: e.contact, StationID: e.station, Detail: e.detail}); err != nil {
+			e.CallID = id
+			if err := q.InsertEvent(ctx, e); err != nil {
 				return err
 			}
 		}
-		for _, n := range in.NewNotes {
-			text := strings.TrimSpace(n.Text)
-			if text == "" {
-				continue
+		for _, f := range fixes {
+			if err := q.SetEventTime(ctx, gen.SetEventTimeParams{At: f.At, IsTimeKnown: flag(f.TimeKnown), ID: f.ID, CallID: id}); err != nil {
+				return err
 			}
-			at := nowTS
-			if t, err := clock.Parse(n.At); err == nil && now.Sub(t) < 12*time.Hour && t.Sub(now) < 5*time.Minute {
-				at = n.At
-			}
-			if err := q.InsertEvent(ctx, gen.InsertEventParams{CallID: id, At: at, Kind: "note", UserID: actor.ID, Detail: text}); err != nil {
+		}
+		if prev != nil && calledAt != prev.CalledAt {
+			if err := q.MoveReceivedEvent(ctx, gen.MoveReceivedEventParams{CalledAt: calledAt, CallID: id}); err != nil {
 				return err
 			}
 		}
@@ -571,7 +655,7 @@ func (s *Service) Save(ctx context.Context, actor Actor, in Input) (int64, error
 		}
 		action, detail := "create", fmt.Sprintf("%s | %s | %s | ضابط: %s", ct.Name, in.CaseCode, in.Status, officer.DisplayName)
 		if prev != nil {
-			action, detail = "update", diffSummary(*prev, in, officer.DisplayName)
+			action, detail = "update", diffSummary(*prev, in, officer.DisplayName, fixes)
 			if in.Status == StatusClosed && prevStatus != StatusClosed {
 				action = "close"
 			} else if prevStatus == StatusClosed && in.Status != StatusClosed {
@@ -581,16 +665,6 @@ func (s *Service) Save(ctx context.Context, actor Actor, in Input) (int64, error
 		return q.InsertAudit(ctx, gen.InsertAuditParams{At: nowTS, UserID: actor.ID, CallID: &id, Action: action, Detail: detail})
 	})
 	return id, err
-}
-
-func keepOrStamp(on bool, old *string, now string) *string {
-	if !on {
-		return nil
-	}
-	if old != nil {
-		return old
-	}
-	return &now
 }
 
 // SetGeo stores coordinates entered on the print card.
@@ -640,10 +714,11 @@ func (s *Service) Get(ctx context.Context, id int64) (Full, error) {
 	}
 	units := map[int64][]UnitState{}
 	for _, u := range us {
-		units[u.StationID] = append(units[u.StationID], UnitState{Code: u.ContactCode, PreparedAt: u.PreparedAt, ArrivedAt: u.ArrivedAt})
+		units[u.StationID] = append(units[u.StationID], UnitState{Code: u.ContactCode, Prepared: u.IsPrepared == 1, PreparedAt: u.PreparedAt, Arrived: u.IsArrived == 1, ArrivedAt: u.ArrivedAt})
 	}
 	for _, x := range st {
-		f.Stations = append(f.Stations, StationState{StationID: x.StationID, Name: x.Station, Source: x.Source, PreparedAt: x.PreparedAt, ArrivedAt: x.ArrivedAt, Units: units[x.StationID]})
+		f.Stations = append(f.Stations, StationState{StationID: x.StationID, Name: x.Station, Source: x.Source,
+			Prepared: x.IsPrepared == 1, PreparedAt: x.PreparedAt, Arrived: x.IsArrived == 1, ArrivedAt: x.ArrivedAt, Units: units[x.StationID]})
 	}
 	if f.Agencies, err = s.db.Q.ListCallAgencies(ctx, id); err != nil {
 		return Full{}, err
@@ -747,7 +822,7 @@ func (s *Service) UnitBoard(ctx context.Context, window time.Duration) ([]UnitSt
 	return out, nil
 }
 
-func diffSummary(p Full, in Input, officer string) string {
+func diffSummary(p Full, in Input, officer string, fixes []timeFix) string {
 	var ch []string
 	cmp := func(label, a, b string) {
 		if a != b {
@@ -765,6 +840,10 @@ func diffSummary(p Full, in Input, officer string) string {
 	cmp("المطلوب", p.RequestedCode, strings.Join(in.Requested, " | "))
 	cmp("الطالب", p.CallerCode, in.CallerCode)
 	cmp("رقم مالك", p.MalikRef, strings.TrimSpace(in.MalikRef))
+	cmp("وقت النداء", p.CalledAt, in.Date+" "+in.Time)
+	for _, f := range fixes {
+		ch = append(ch, f.String())
+	}
 	if len(in.NewNotes) > 0 {
 		ch = append(ch, fmt.Sprintf("%d ملاحظة جديدة", len(in.NewNotes)))
 	}

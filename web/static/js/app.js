@@ -12,11 +12,17 @@
   const TZ = document.documentElement.dataset.tz || "Asia/Riyadh";
   const fmt = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "2-digit",
     day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  const clockNow = () => {
-    const p = Object.fromEntries(fmt.formatToParts(new Date()).map((x) => [x.type, x.value]));
+  const clockAt = (d) => {
+    const p = Object.fromEntries(fmt.formatToParts(d).map((x) => [x.type, x.value]));
     return { time: `${p.hour}:${p.minute}:${p.second}`, date: `${p.year}-${p.month}-${p.day}`,
              minute: Number(p.hour) * 60 + Number(p.minute) };
   };
+  const clockNow = () => clockAt(new Date());
+  // Wall-clock arithmetic on "YYYY-MM-DD" and "HH:MM[:SS]" (no time zones involved).
+  const wall = (date, time) => Date.parse(date + "T" + time + "Z");
+  const addDays = (date, n) => new Date(wall(date, "00:00:00") + n * 864e5).toISOString().slice(0, 10);
+  const latin = (v) => (v || "").replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
+  const LATE_MS = 5 * 60e3; // same limits as internal/calls/times.go
   const iso = (s) => "\u2066" + s + "\u2069";
   const norm = (s) => (s || "").replace(/ـ/g, "").replace(/\s+/g, " ").trim();
   const fold = (s) => norm(s).toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
@@ -146,14 +152,14 @@
         this.s = JSON.parse(this.$el.dataset.state);
         this.user = Number(this.$el.dataset.user || 0);
         this.normalize();
-        this.savedResp = Object.fromEntries(this.s.requested.map((r, i) => [r, this.s.responses[i]]));
         A.store("form").id = this.s.id;
         A.store("form").type = this.s.type;
         this.$watch("s.type", (t) => (A.store("form").type = t));
         this.$watch("s.caseCode", (v, old) => this.onCode(v, old));
         this.$watch("s.requested", () => this.syncPartyStations());
         this.$watch("$store.clock.time", () => {
-          if (!this.s.id && !this.s.manual) { this.s.time = A.store("clock").time; this.s.date = A.store("clock").date; }
+          // The call time runs with the clock only until the operator starts writing.
+          if (!this.s.id && !this.s.manual && this.isBlank()) this.snapNow();
         });
         if (!this.s.id) {
           if (!this.s.channel) this.s.channel = store.get("tetra.channel") || "";
@@ -173,7 +179,9 @@
         s.requested = s.requested && s.requested.length ? s.requested : [""];
         s.responses = s.responses || [];
         while (s.responses.length < s.requested.length) s.responses.push("pending");
+        s.responsesAt = s.responses.map((_, i) => (s.responsesAt || [])[i] || "");
         s.events = s.events || []; s.newNotes = s.newNotes || []; s.noteEdits = s.noteEdits || [];
+        s.timeEdits = s.timeEdits || []; s.saved = s.saved || {}; s.statusAt = s.statusAt || "";
         s.stations = s.stations || []; s.notes = s.notes || ""; s.site = s.site || "";
         s.stations.forEach((x) => (x.units = x.units || []));
         s.placeId = s.placeId || 0; s.place = s.placeId ? s.place : null;
@@ -211,7 +219,7 @@
       qualityLabel(q) {
         return { ok: "إحداثيات موثوقة", derived: "إحداثيات تقريبية (من المربع)", suspect: "إحداثيات مشكوك فيها", missing: "بدون إحداثيات" }[q] || "";
       },
-      digits(v) { return (v || "").replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/\D/g, ""); },
+      digits(v) { return latin(v).replace(/\D/g, ""); },
 
       // ── call types ──
       get code() { return A.store("dir").codeMap[this.s.caseCode] || null; },
@@ -261,7 +269,7 @@
       rebuildStations(c) {
         if (this.s.type !== "incident") { this.s.stations = []; return; }
         const prev = Object.fromEntries(this.s.stations.map((x) => [x.source + x.name, x]));
-        const main = c && c.st ? (c.st[this.s.location] || []).map((n) => prev["main" + n] || { name: n, prepared: false, arrived: false, source: "main", units: [] }) : [];
+        const main = c && c.st ? (c.st[this.s.location] || []).map((n) => prev["main" + n] || { name: n, prepared: false, arrived: false, preparedAt: "", arrivedAt: "", source: "main", units: [] }) : [];
         const extra = this.s.stations.filter((x) => x.source !== "main" && !main.some((m) => m.name === x.name));
         this.s.stations = [...main, ...extra];
       },
@@ -271,14 +279,14 @@
         const home = A.store("dir").homeStation || {};
         for (const r of this.s.requested.filter(Boolean)) {
           const st = home[r];
-          if (st && !this.s.stations.some((x) => x.name === st)) this.s.stations.push({ name: st, prepared: false, arrived: false, source: "party", units: [] });
+          if (st && !this.s.stations.some((x) => x.name === st)) this.s.stations.push({ name: st, prepared: false, arrived: false, preparedAt: "", arrivedAt: "", source: "party", units: [] });
         }
       },
       addPeek() {
         const c = A.store("dir").codeMap[this.peekCode];
         if (!c || !c.st) return;
         for (const n of c.st[this.s.location] || []) {
-          if (!this.s.stations.some((x) => x.name === n)) this.s.stations.push({ name: n, prepared: false, arrived: false, source: "peek", units: [] });
+          if (!this.s.stations.some((x) => x.name === n)) this.s.stations.push({ name: n, prepared: false, arrived: false, preparedAt: "", arrivedAt: "", source: "peek", units: [] });
         }
         this.peekCode = ""; this.peekOpen = false;
       },
@@ -286,12 +294,14 @@
       // ── parties & responses ──
       reqList() { return this.s.requested.filter(Boolean); },
       resp(i) { return this.s.responses[i] || "pending"; },
-      cycleResp(i) { const n = { pending: "responded", responded: "no_response", no_response: "pending" }; this.s.responses[i] = n[this.resp(i)]; },
-      addParty() { this.s.requested.push(""); this.s.responses.push("pending"); this.$nextTick(() => this.focusFlow("req")); },
-      removeParty(i) { this.s.requested.splice(i, 1); this.s.responses.splice(i, 1); },
+      setResp(i, v) { this.s.responses[i] = v; this.s.responsesAt[i] = v === "pending" ? "" : this.nowTS(); },
+      cycleResp(i) { this.setResp(i, { pending: "responded", responded: "no_response", no_response: "pending" }[this.resp(i)]); },
+      addParty() { this.s.requested.push(""); this.s.responses.push("pending"); this.s.responsesAt.push(""); this.$nextTick(() => this.focusFlow("req")); },
+      removeParty(i) { this.s.requested.splice(i, 1); this.s.responses.splice(i, 1); this.s.responsesAt.splice(i, 1); },
       pendingParties() { return this.s.requested.map((r, i) => (r && this.resp(i) === "pending" ? i : -1)).filter((i) => i >= 0); },
-      ackAll() { for (const i of this.pendingParties()) this.s.responses[i] = "responded"; },
-      noResponse() { const i = this.pendingParties()[0]; if (i !== undefined) this.s.responses[i] = "no_response"; },
+      ackAll() { for (const i of this.pendingParties()) this.setResp(i, "responded"); },
+      noResponse() { const i = this.pendingParties()[0]; if (i !== undefined) this.setResp(i, "no_response"); },
+      setStatus(v) { this.s.status = v; this.s.statusAt = this.nowTS(); },
       requestPresence() {
         const r = this.reqList().join(" و ") || "…";
         const where = [this.s.place && this.s.place.label, this.s.site].filter(Boolean).join(" ");
@@ -333,6 +343,86 @@
 
       // ── transcript (structured events) ──
       nowTS() { const c = A.store("clock"); return c.date + " " + c.time; },
+
+      // Calls are mostly written up after they end. Every step remembers when it
+      // was tapped ("YYYY-MM-DD HH:MM:SS"), which is when it happened only if the
+      // call is being logged live; otherwise the operator types the time
+      // ("HH:MM", or "YYYY-MM-DD HH:MM") or leaves it empty = not known.
+      looksFinished() { return this.s.type === "incident" && (this.s.status === "مغلق" || this.s.stations.some((x) => x.arrived)); },
+      writtenLater() {
+        const s = this.s;
+        if (s.id || s.live) return false;
+        if (this.looksFinished()) return true;
+        const c = clockAt(new Date(s.startedAt * 1000));
+        return s.manual && wall(c.date, c.time) - wall(s.date, s.time) >= LATE_MS;
+      },
+      when(at) { return at && at.length === 19 && this.writtenLater() ? "" : at || ""; },
+      hm(at) { return at.length > 5 && /^\d{4}-/.test(at) ? at.slice(11, 16) : at; },
+      badTime(at) { return !!at && !/^(\d{4}-\d\d-\d\d )?\d\d:\d\d(:\d\d)?$/.test(at); },
+      // The day a line falls on: a typed "HH:MM" is the first one after the call.
+      dayOf(at) {
+        if (at.length > 8) return at.slice(0, 10);
+        return at < this.s.time.slice(0, 5) ? addDays(this.s.date, 1) : this.s.date;
+      },
+      // "21/05" when that is not the day of the call.
+      otherDay(at) {
+        if (!at || this.badTime(at)) return "";
+        const day = this.dayOf(at);
+        return day === this.s.date ? "" : day.slice(8, 10) + "/" + day.slice(5, 7);
+      },
+      // Before the call, or later than now: the server refuses it.
+      notYet(at) {
+        if (!at || at.length === 19 || this.badTime(at) || !/^\d{4}-\d\d-\d\d$/.test(this.s.date)) return false;
+        return this.dayOf(at) + " " + this.hm(at) > this.nowTS();
+      },
+      // What the operator typed: 1412, 14:12, or 21/5 14:12 for another day.
+      typedTime(v, was) {
+        const t = latin(v).trim(), m = /^(\d{1,2})[\/.-](\d{1,2})\s+(.+)$/.exec(t);
+        const hm = this.normTime(m ? m[3] : t).slice(0, 5);
+        if (!t || !/^\d\d:\d\d$/.test(hm)) return t; // the server says what is wrong with it
+        if (m) return `${this.s.date.slice(0, 4)}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")} ${hm}`;
+        if (!this.s.id || was.length < 16) return hm;
+        // correcting a known time keeps its day, as far as that is possible
+        let day = was.slice(0, 10);
+        if (day + " " + hm > this.nowTS()) day = addDays(day, -1);
+        if (day + " " + hm < this.s.date + " " + this.s.time.slice(0, 5)) day = addDays(day, 1);
+        return day + " " + hm;
+      },
+      setTime(l, el) { const v = this.typedTime(el.value, l.at); l.set(v); el.value = this.hm(v); },
+      nextTime(el) {
+        const all = [...this.$refs.tl.querySelectorAll("input.tl-time")];
+        const next = all.slice(all.indexOf(el) + 1).find((x) => !x.value);
+        if (next) next.focus(); else this.focusLine();
+      },
+      editTime(e, v) {
+        this.s.timeEdits = this.s.timeEdits.filter((x) => x.id !== e.id);
+        if (v !== (e.known ? e.at : "")) this.s.timeEdits.push({ id: e.id, at: v });
+      },
+      // What the server will add to the log on save; mirrors Service.Save.
+      pending() {
+        const s = this.s, out = [], saved = s.saved;
+        const add = (key, text, o, k) => out.push({ key, text, at: this.when(o[k]), set: (v) => (o[k] = v), timed: true, kind: "ghost" });
+        s.requested.forEach((r, i) => {
+          const v = this.resp(i);
+          if (!r || v === "pending" || saved["party|" + r] === v) return;
+          add("party|" + r, v === "responded" ? "أكد " + r + " استلام النداء" : "لم يستجب " + r + " للنداء", s.responsesAt, i);
+        });
+        if (s.type === "incident") for (const st of s.stations) {
+          for (const [step, verb] of [["prepared", "تم تحضير "], ["arrived", "تم وصول "]]) {
+            const units = st.units.filter((u) => u[step] && !saved[`${step}|${st.name}|${u.code}`]);
+            for (const u of units) add(`${step}|${st.name}|${u.code}`, `${verb}${u.code} (${st.name})`, u, step + "At");
+            if (st[step] && !units.length && !saved[`${step}|${st.name}|`]) add(`${step}|${st.name}|`, verb + st.name, st, step + "At");
+          }
+        }
+        return out;
+      },
+      pendingStatus() {
+        const s = this.s, was = s.saved.status || "";
+        const type = A.store("dir").types.find((x) => x.c === s.type) || {};
+        const text = s.status === was || (!s.id && type.def === "مغلق") ? ""
+          : { "قيد المعالجة": "يتم معالجة البلاغ", "مغلق": "تم إغلاق النداء", "مفتوح": was === "مغلق" ? "تمت إعادة فتح النداء" : "" }[s.status];
+        return text ? [{ key: "status", text, at: this.when(s.statusAt), set: (v) => (s.statusAt = v), timed: true, kind: "ghost" }] : [];
+      },
       addNote(text) {
         this.s.newNotes.push({ at: this.nowTS(), text });
         this.$nextTick(() => { const t = this.$refs.tl; if (t) t.scrollTop = t.scrollHeight; });
@@ -341,22 +431,21 @@
       lines() {
         const out = [];
         const edits = Object.fromEntries(this.s.noteEdits.map((e) => [e.id, e]));
+        const times = Object.fromEntries(this.s.timeEdits.map((e) => [e.id, e.at]));
         for (const e of this.s.events) {
           const ed = edits[e.id];
           if (ed && ed.delete) continue;
-          out.push({ key: "e" + e.id, id: e.id, time: (e.at || "").slice(11, 19), text: ed ? ed.text : e.text, user: e.user,
+          const own = e.kind !== "note" || e.userId === this.user;
+          out.push({ key: "e" + e.id, id: e.id, text: ed ? ed.text : e.text, user: e.user,
+                     at: e.id in times ? times[e.id] : e.known ? e.at : "", set: (v) => this.editTime(e, v), timed: own && e.kind !== "received",
                      kind: e.kind === "note" ? "op" : e.kind === "closed" ? "close" : e.kind.startsWith("station") ? "unit" : "system",
-                     editable: e.kind === "note" && e.userId === this.user });
+                     editable: e.kind === "note" && own });
         }
-        this.s.newNotes.forEach((n, i) => out.push({ key: "n" + i, id: -(i + 1), time: n.at.slice(11, 19), text: n.text, kind: "op", editable: true, user: "" }));
         // preview of what the server records on save
-        const ghost = (text) => out.push({ key: "g" + text, time: "", text, kind: "ghost" });
-        if (!this.s.id && this.s.caseCode) ghost("تم استلام النداء " + this.s.caseCode);
-        this.s.requested.forEach((r, i) => {
-          if (!r || (this.savedResp || {})[r] === this.resp(i)) return;
-          if (this.resp(i) === "responded") ghost("أكد " + r + " استلام النداء");
-          if (this.resp(i) === "no_response") ghost("لم يستجب " + r + " للنداء");
-        });
+        if (!this.s.id && this.s.caseCode) out.push({ key: "received", text: "تم استلام النداء " + this.s.caseCode, at: this.s.date + " " + this.s.time, timed: false, kind: "ghost" });
+        out.push(...this.pending());
+        this.s.newNotes.forEach((n, i) => out.push({ key: "n" + i, id: -(i + 1), text: n.text, at: this.when(n.at), set: (v) => (n.at = v), timed: true, kind: "op", editable: true, user: "" }));
+        out.push(...this.pendingStatus());
         return out;
       },
       startEdit(l) { this.editing = l.id; this.editText = l.text; },
@@ -375,8 +464,15 @@
       unitState(st) { return st.arrived ? 2 : st.prepared ? 1 : 0; },
       unitTitle(st) { return ["مطلوب — اضغط عند التحضير", "تم التحضير — اضغط عند الوصول", "تم الوصول — اضغط للتصفير"][this.unitState(st)] + " (الزر الأيمن للرجوع)"; },
       pulse(el) { el.classList.remove("pulse"); void el.offsetWidth; el.classList.add("pulse"); },
-      cycle(st, el) { const n = (this.unitState(st) + 1) % 3; st.prepared = n >= 1; st.arrived = n === 2; this.pulse(el); },
-      back(st, el) { const n = this.unitState(st); if (!n) return; st.prepared = n - 1 >= 1; st.arrived = false; this.pulse(el); },
+      // One place moves a station or a unit between required (0), prepared (1) and arrived (2).
+      setStage(x, n) {
+        const was = this.unitState(x);
+        x.prepared = n >= 1; x.arrived = n === 2;
+        if (n < 1) x.preparedAt = ""; else if (was < 1) x.preparedAt = this.nowTS();
+        if (n < 2) x.arrivedAt = ""; else if (was < 2) x.arrivedAt = this.nowTS();
+      },
+      cycle(st, el) { this.setStage(st, (this.unitState(st) + 1) % 3); this.pulse(el); },
+      back(st, el) { const n = this.unitState(st); if (!n) return; this.setStage(st, n - 1); this.pulse(el); },
       unitSummary() { const n = this.s.stations.length, a = this.s.stations.filter((x) => x.arrived).length; return `${a}/${n} وصلت`; },
 
       // ── which call-sign of a station (اسكان 20 of محطة إسكان) ──
@@ -398,27 +494,25 @@
       unitOf(st, code) { return (st.units || []).find((u) => u.code === code); },
       syncStation(st) {
         const us = st.units || [];
-        if (us.length) { st.prepared = us.some((u) => u.prepared); st.arrived = us.some((u) => u.arrived); }
+        this.setStage(st, Math.max(0, ...us.map((u) => this.unitState(u))));
       },
       cycleUnit(st, code) {
         st.units = st.units || [];
         const u = this.unitOf(st, code);
         if (!u) {
-          st.units.push({ code, prepared: true, arrived: false });
+          st.units.push({ code, prepared: true, arrived: false, preparedAt: this.nowTS(), arrivedAt: "" });
           const r = store.get("tetra.units") || {};
           r[st.name] = [code, ...(r[st.name] || []).filter((x) => x !== code)].slice(0, 12);
           store.set("tetra.units", r);
-        } else if (!u.arrived) u.arrived = true;
+        } else if (!u.arrived) this.setStage(u, 2);
         else st.units = st.units.filter((x) => x.code !== code);
         this.syncStation(st);
-        if (!st.units.length) { st.prepared = false; st.arrived = false; }
       },
       backUnit(st, code) {
         const u = this.unitOf(st, code);
         if (!u) return;
-        if (u.arrived) u.arrived = false; else st.units = st.units.filter((x) => x.code !== code);
+        if (u.arrived) this.setStage(u, 1); else st.units = st.units.filter((x) => x.code !== code);
         this.syncStation(st);
-        if (!st.units.length) { st.prepared = false; st.arrived = false; }
       },
 
       // ── context ──
@@ -454,7 +548,7 @@
 
       // 24h fields
       normTime(v) {
-        const d = (v || "").replace(/[^\d]/g, " ").trim().split(/\s+/).filter(Boolean);
+        const d = latin(v).replace(/[^\d]/g, " ").trim().split(/\s+/).filter(Boolean);
         let h, m, sec;
         if (d.length === 1 && d[0].length >= 3) { const x = d[0].padStart(4, "0"); h = x.slice(0, 2); m = x.slice(2, 4); sec = x.slice(4, 6) || "0"; }
         else { [h, m = "0", sec = "0"] = d; }
@@ -463,19 +557,33 @@
         return n.map((x) => String(x).padStart(2, "0")).join(":");
       },
       normDate(v) {
-        const t = (v || "").trim();
+        const t = latin(v).trim();
         let m = /^(\d{4})\D?(\d{1,2})\D?(\d{1,2})$/.exec(t);
         if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
         m = /^(\d{1,2})\D(\d{1,2})\D(\d{4})$/.exec(t);
         if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
         return t;
       },
-      snapNow() { this.s.manual = false; this.s.time = A.store("clock").time; this.s.date = A.store("clock").date; },
+      snapNow() {
+        const c = A.store("clock");
+        this.s.manual = false; this.s.time = c.time; this.s.date = c.date; this.s.startedAt = Math.floor(Date.now() / 1000);
+      },
+      // Just after midnight, "23:50" is yesterday's.
+      callTimeTyped() {
+        this.s.time = this.normTime(this.s.time);
+        const c = A.store("clock");
+        if (!this.s.id && this.s.date === c.date && wall(c.date, this.s.time) - wall(c.date, c.time) > LATE_MS) this.s.date = addDays(c.date, -1);
+      },
+      // Leaving the field first commits a time that is still being typed.
+      submit(form) { if (document.activeElement) document.activeElement.blur(); this.$nextTick(() => form.requestSubmit()); },
 
       payloadJSON() {
-        const req = [], resp = [];
-        this.s.requested.forEach((r, i) => { if (r) { req.push(r); resp.push(this.resp(i)); } });
-        return JSON.stringify({ ...this.s, requested: req, responses: resp, events: [] });
+        const req = [], resp = [], respAt = [];
+        this.s.requested.forEach((r, i) => { if (r) { req.push(r); resp.push(this.resp(i)); respAt.push(this.when(this.s.responsesAt[i])); } });
+        const times = (x) => ({ ...x, preparedAt: this.when(x.preparedAt), arrivedAt: this.when(x.arrivedAt) });
+        return JSON.stringify({ ...this.s, requested: req, responses: resp, responsesAt: respAt, statusAt: this.when(this.s.statusAt),
+                                stations: this.s.stations.map((st) => ({ ...times(st), units: st.units.map(times) })),
+                                newNotes: this.s.newNotes.map((n) => ({ ...n, at: this.when(n.at) })), events: [], saved: {} });
       },
 
       // ── draft (kept locally, offered back on the next new call) ──
@@ -484,8 +592,8 @@
       },
       blank() {
         const ck = A.store("clock");
-        return { id: 0, type: this.s.type, date: ck.date, time: ck.time, manual: false, officerId: this.s.officerId, channel: this.s.channel,
-                 callerCode: "", requested: [""], responses: ["pending"], caseCode: "", level: "", location: this.s.location || "منى", site: "",
+        return { id: 0, type: this.s.type, date: ck.date, time: ck.time, manual: false, live: false, officerId: this.s.officerId, channel: this.s.channel,
+                 callerCode: "", requested: [""], responses: ["pending"], responsesAt: [""], statusAt: "", timeEdits: [], saved: {}, caseCode: "", level: "", location: this.s.location || "منى", site: "",
                  placeId: 0, place: null, outcome: "", duplicateOf: 0, agencies: [],
                  lat: null, lng: null, notes: "", status: (A.store("dir").types.find((x) => x.c === this.s.type) || {}).def || "مفتوح",
                  malikRef: "", stations: [], startedAt: Math.floor(Date.now() / 1000), events: [], newNotes: [], noteEdits: [] };

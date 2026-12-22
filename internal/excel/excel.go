@@ -152,6 +152,26 @@ func ParseDate(v string) (string, bool) {
 	return "", false
 }
 
+// ParseDateTime reads a moment as "YYYY-MM-DD HH:MM:SS". A date with no time of
+// day comes back as "YYYY-MM-DD": the time is not known, it is not midnight.
+func ParseDateTime(v string) (string, bool) {
+	v = strings.TrimSpace(v)
+	if f, err := strconv.ParseFloat(v, 64); err == nil && f > 1000 && f != math.Floor(f) {
+		secs := math.Round(f * 86400) // round first: 23:59:59.9 is the next day
+		return excelEpoch.Add(time.Duration(secs) * time.Second).Format("2006-01-02 15:04:05"), true
+	}
+	date, ok := ParseDate(v)
+	if !ok {
+		return "", false
+	}
+	if i := strings.IndexByte(v, ' '); i > 0 {
+		if tm, ok := ParseTime(v[i+1:]); ok {
+			return date + " " + tm, true
+		}
+	}
+	return date, true
+}
+
 // ParseTime accepts an Excel day fraction or HH:MM[:SS].
 func ParseTime(v string) (string, bool) {
 	v = strings.TrimSpace(v)

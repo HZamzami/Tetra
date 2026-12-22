@@ -56,10 +56,14 @@ type Call struct {
 	Log            string // rendered events (export only)
 }
 
+// StationState is a responding station. PreparedAt / ArrivedAt are nil when it
+// did not happen, or when it did (Prepared / Arrived) but the time is unknown.
 type StationState struct {
 	StationID  int64
 	Name       string
 	Source     string
+	Prepared   bool
+	Arrived    bool
 	PreparedAt *string
 	ArrivedAt  *string
 	Units      []UnitState
@@ -68,6 +72,8 @@ type StationState struct {
 // UnitState is one call-sign of a station on a call.
 type UnitState struct {
 	Code       string
+	Prepared   bool
+	Arrived    bool
 	PreparedAt *string
 	ArrivedAt  *string
 }
@@ -157,7 +163,7 @@ func eventsFrom(rows []gen.ListEventsForCallsRow) map[int64][]Event {
 	out := map[int64][]Event{}
 	for _, e := range rows {
 		out[e.CallID] = append(out[e.CallID], Event{
-			ID: e.ID, At: e.At, Kind: e.Kind, UserID: e.UserID, UserName: e.UserName, ContactCode: e.ContactCode,
+			ID: e.ID, At: e.At, TimeKnown: e.IsTimeKnown == 1, Kind: e.Kind, UserID: e.UserID, UserName: e.UserName, ContactCode: e.ContactCode,
 			Station: e.Station, Detail: e.Detail, Text: EventText(e.Kind, e.ContactCode, e.Station, e.Detail),
 		})
 	}

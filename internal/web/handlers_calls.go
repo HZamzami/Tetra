@@ -118,12 +118,14 @@ func (s *Server) callSave(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.As(err, &fe):
 		officers, _ := s.DB.RQ.ListActiveUsers(r.Context())
-		vm := views.FormVM{State: s.withPlace(views.StateFromInput(in)), Errors: fe, Officers: officers, Channels: s.Dir.Channels(), CanEdit: true, UserID: session(r).User.ID}
+		back := s.withPlace(views.StateFromInput(in))
+		back.Manual, back.Live = st.Manual, st.Live
+		vm := views.FormVM{State: back, Errors: fe, Officers: officers, Channels: s.Dir.Channels(), CanEdit: true, UserID: session(r).User.ID}
 		if in.ID != 0 {
 			if f, gerr := s.Calls.Get(r.Context(), in.ID); gerr == nil {
 				if evm, eerr := s.editForm(r, f); eerr == nil {
 					state := vm.State
-					state.Events = evm.State.Events
+					state.Events, state.Saved = evm.State.Events, evm.State.Saved
 					evm.State, evm.Errors = state, fe
 					vm = evm
 				}
