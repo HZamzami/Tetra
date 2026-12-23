@@ -16,7 +16,7 @@ templ Login(username, errMsg string) {
 							<p class="text-sm font-semibold text-white/75">شركة كدانة</p>
 							<p class="font-sign text-[1.9rem] font-bold leading-tight">عمليات كدانة</p>
 						</div>
-						<img src={ Asset("img/kidana.svg") } alt="" class="h-12 w-auto brightness-0 invert"/>
+						<img src={ Asset("img/kidana-white.svg") } alt="" class="h-12 w-auto"/>
 					</div>
 					<ul class="mt-5 flex flex-col gap-3 font-sign text-[1.35rem] font-semibold">
 						@signRow("منى", "bg-mina")
@@ -28,7 +28,7 @@ templ Login(username, errMsg string) {
 			</section>
 			<section class="flex items-center justify-center p-6">
 				<div class="w-full max-w-[24rem]">
-					<img src={ Asset("img/kidana.svg") } alt="كدانة" class="logo-plate mb-8 h-10 w-auto lg:hidden"/>
+					@Logo("mb-8 h-10 w-auto lg:hidden")
 					<h1 class="font-sign text-[1.6rem] font-bold">تسجيل الدخول</h1>
 					<p class="mt-1 text-ink-3">ادخل باسم المستخدم الخاص بك</p>
 					<form method="post" action="/login" class="mt-8 flex flex-col gap-5">

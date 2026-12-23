@@ -79,10 +79,8 @@
     --scrim: rgb(0 0 0 / 0.55);
   }
   .theme-light { color: var(--ink); }
-  /* The theme toggle shows the mode it switches to. */
+  /* Shown in one theme only: the theme toggle and the logo. */
   :root[data-theme="dark"] .theme-when-light, :root:not([data-theme="dark"]) .theme-when-dark { display: none; }
-  /* The logo is artwork for light paper: in dark it sits on a light plate. */
-  :root[data-theme="dark"] .logo-plate { background: #f6f6f6; border-radius: 0.4rem; padding: 0.2rem 0.45rem; box-sizing: content-box; }
   :root[data-theme="dark"] dialog::backdrop { background: var(--scrim); }
 
   /* Compact fluid scale: ≈13.2px @1366, 14.4px @1920, 15px @≥2200. Everything is rem. */

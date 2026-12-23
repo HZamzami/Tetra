@@ -13,7 +13,8 @@ templ Base(title string) {
 			<script src={ Asset("js/theme.js") }></script>
 			<title>{ title } · نداءات كدانة</title>
 			<meta name="htmx-config" content={ `{"historyCacheSize":0,"historyRestoreAsHxRequest":false,"reportValidityOfForms":true,"selfRequestsOnly":true,"defaultSwapStyle":"outerHTML","responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true},{"code":"...","swap":true}]}` }/>
-			<link rel="icon" href={ Asset("img/kidana.svg") } type="image/svg+xml"/>
+			<link rel="icon" href={ Asset("img/kidana-icon.svg") } type="image/svg+xml"/>
+			<link rel="apple-touch-icon" href={ Asset("img/apple-touch-icon.png") }/>
 			<link rel="preload" href="/static/fonts/avenir-next-arabic-400.woff2" as="font" type="font/woff2" crossorigin/>
 			<link rel="stylesheet" href={ Asset("css/app.css") }/>
 			<script src={ Asset("vendor/htmx.min.js") }></script>
@@ -40,10 +41,16 @@ templ AppShell(title string, s auth.Session, active string) {
 	}
 }
 
+// Logo is the official Kidana logo for Arabic layouts; in dark the lettering is white.
+templ Logo(class string) {
+	<img src={ Asset("img/kidana.svg") } alt="كدانة" class={ "theme-when-light", class }/>
+	<img src={ Asset("img/kidana-dark.svg") } alt="كدانة" class={ "theme-when-dark", class }/>
+}
+
 templ Header(s auth.Session, active string) {
 	<header class="strip no-print relative z-30 flex h-12 shrink-0 items-center gap-3 px-3" x-data>
 		<a href="/" class="flex shrink-0 items-center gap-3" aria-label="الرئيسية">
-			<img src={ Asset("img/kidana.svg") } alt="كدانة" class="logo-plate h-6 w-auto"/>
+			@Logo("h-6 w-auto")
 			<span class="hidden h-5 w-px bg-line 2xl:block"></span>
 			<span class="hidden font-sign font-semibold 2xl:inline">نداءات العمليات</span>
 		</a>

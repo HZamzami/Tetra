@@ -30,7 +30,7 @@ templ Card(f calls.Full, audit []gen.ListAuditRow) {
 					<h1 class="font-sign text-lg font-semibold">بطاقة نداء <span class="num">#{ Itoa(f.ID) }</span></h1>
 					<p class="text-sm text-[#75828a]"><span class="num">{ f.CallDate }</span> · وردية { f.Shift }</p>
 				</div>
-				<img src={ Asset("img/kidana.svg") } alt="كدانة" class="h-10"/>
+				<img src={ Asset("img/kidana-lockup.svg") } alt="كدانة، أحد شركات الهيئة الملكية لمدينة مكة المكرمة والمشاعر المقدسة" class="h-10 w-auto"/>
 			</header>
 			<div data-card-top>
 				@cardTop(f)
