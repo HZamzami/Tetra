@@ -90,9 +90,12 @@ func (s *Server) Routes() http.Handler {
 	app.Handle("GET /calls/{id}/edit", user(s.callEdit))
 	app.Handle("PUT /calls/{id}", user(s.callSave))
 	app.Handle("DELETE /calls/{id}", user(s.callDelete))
+	app.Handle("POST /calls/{id}/status", user(s.callStatus))
 	app.Handle("POST /calls/{id}/duplicate", user(s.callDuplicate))
 	app.Handle("GET /calls/{id}/card", user(s.callCard))
 	app.Handle("GET /places", user(s.placeSearch))
+	app.Handle("GET /map", user(s.mapPage))
+	app.Handle("GET /map/calls", user(s.mapCalls))
 	app.Handle("POST /calls/{id}/geo", user(s.callGeo))
 	app.Handle("GET /events", user(s.events))
 	app.Handle("GET /export.xlsx", user(s.exportXLSX))
@@ -200,9 +203,21 @@ func render(w http.ResponseWriter, r *http.Request, status int, c templ.Componen
 }
 
 // toast asks the browser to show a message after the htmx swap.
-func toast(w http.ResponseWriter, level, msg string) {
-	b, _ := json.Marshal(map[string]any{"toast": map[string]string{"level": level, "msg": msg}})
+func toast(w http.ResponseWriter, level, msg string) { toastUndo(w, level, msg, nil) }
+
+// toastUndo is a toast with «تراجع», which gives a call its status back.
+func toastUndo(w http.ResponseWriter, level, msg string, undo *statusUndo) {
+	t := map[string]any{"level": level, "msg": msg}
+	if undo != nil {
+		t["undo"] = undo
+	}
+	b, _ := json.Marshal(map[string]any{"toast": t})
 	w.Header().Set("HX-Trigger", asciiJSON(b))
+}
+
+type statusUndo struct {
+	ID     int64  `json:"id"`
+	Status string `json:"status"`
 }
 
 func session(r *http.Request) auth.Session {

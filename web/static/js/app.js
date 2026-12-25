@@ -22,8 +22,19 @@
   const wall = (date, time) => Date.parse(date + "T" + time + "Z");
   const addDays = (date, n) => new Date(wall(date, "00:00:00") + n * 864e5).toISOString().slice(0, 10);
   const latin = (v) => (v || "").replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
+  // What the same keys give on the Arabic layout, for when the keyboard was left on English: s6 is س6.
+  const KEYS = Object.fromEntries([..."qwertyuiop[]asdfghjkl;'zxcvnm,./`"].map((k, i) => [k, "ضصثقفغعهخحجدشسيبلاتنمكطئءؤرىةوزظذ"[i]]));
+  const arabic = (v) => (v || "").toLowerCase().replace(/b/g, "لا").replace(/[^\d\s]/g, (c) => KEYS[c] || c);
   const OPS = "عمليات كدانة"; // this center's own call-sign
   const LATE_MS = 5 * 60e3; // same limits as internal/calls/times.go
+  const LONG_MIN = 180; // a call open longer than this is shown in red
+  const CLOSED = "مغلق";
+  const QUICK = 450; // ms: the same after a place, where the next Enter saves the call and may well be meant
+  const REST = 2500; // ms: and so do the digits left of a sign that was known early, even when they are dictated slowly
+  const HABIT = 700; // ms: a key this soon after a field was taken by itself still belongs to that field
+  const PAGE = 40; // options drawn at a time in a picker
+  // يوم، يومين، 3 أيام، 11 يومًا، 100 يوم
+  const counted = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : `${n} ${n % 100 > 10 ? many : n % 100 > 2 ? few : one}`);
   const iso = (s) => "\u2066" + s + "\u2069";
   const norm = (s) => (s || "").replace(/ـ/g, "").replace(/\s+/g, " ").trim();
   const fold = (s) => norm(s).toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
@@ -59,15 +70,26 @@
     });
 
     A.store("clock", {
-      time: "", date: "", shift: "",
+      time: "", date: "", shift: "", hm: "",
       init() { this.tick(); setInterval(() => this.tick(), 1000); },
       tick() {
         const n = clockNow();
-        this.time = n.time; this.date = n.date;
+        this.time = n.time; this.date = n.date; this.hm = n.time.slice(0, 5);
         const sh = [...(dir.shifts || [])].sort((a, b) => a.s - b.s);
         let cur = sh[sh.length - 1];
         for (const s of sh) if (s.s <= n.minute) cur = s;
         this.shift = cur ? cur.n : "";
+      },
+      // How long ago "YYYY-MM-DD HH:MM:SS" was; follows the clock by the minute.
+      mins(at) { return this.hm ? Math.max(0, (wall(this.date, this.hm) - wall(at.slice(0, 10), at.slice(11, 16))) / 6e4) : 0; },
+      long(at) { return this.mins(at) >= LONG_MIN; },
+      since(at) {
+        const m = this.mins(at);
+        return m < 1 ? "الآن" : "منذ " + this.span(m);
+      },
+      span(m) {
+        const h = Math.floor(m / 60), d = Math.floor(h / 24);
+        return (m < 60 ? counted(m, "دقيقة", "دقيقتين", "دقائق", "دقيقة") : h < 24 ? counted(h, "ساعة", "ساعتين", "ساعات", "ساعة") : counted(d, "يوم", "يومين", "أيام", "يومًا"));
       },
     });
 
@@ -75,12 +97,13 @@
     A.store("toasts", {
       items: [], seq: 0,
       // Long enough to read; errors stay until closed.
-      push(msg, level = "info", ms = 10000) {
+      push(msg, level = "info", ms = 10000, undo = null) {
         const id = ++this.seq;
-        this.items.push({ id, msg, level });
+        this.items.push({ id, msg, level, undo });
         if (level !== "error") setTimeout(() => this.dismiss(id), ms);
       },
       dismiss(id) { this.items = this.items.filter((t) => t.id !== id); },
+      undo(t) { this.dismiss(t.id); callStatus(t.undo.id, { status: t.undo.status }); },
     });
 
     A.store("form", { id: 0, type: "incident" }); // which call is open (highlights the rail row)
@@ -107,18 +130,254 @@
       },
     });
 
-    // ── Rail (tabs) ──
-    A.data("rail", () => ({
-      tab: "open",
-      select(t) {
-        this.tab = t;
-        this.$nextTick(() => htmx.trigger("#call-list", "refresh"));
+    // ── Rail (tabs, and closing a call from the list) ──
+    // The server answers with a toast; the list refreshes when the change is announced.
+    const callStatus = (id, values) => htmx.ajax("POST", `/calls/${id}/status`, { source: "#close-ask", swap: "none", values });
+    const openForm = () => { const f = document.getElementById("call-form"); return f ? A.$data(f) : null; };
+
+    // The question «كيف انتهى؟», shared by the list and the map: each has its own ask(id), step(±1) and leave().
+    const closer = () => ({
+      closing: 0, call: {}, dup: false, dupOf: "",
+      choices() { return this.call.type === "incident" ? A.store("dir").outcomes : [{ c: "", n: "نعم" }]; },
+      askKey(e) {
+        if (e.ctrlKey || e.altKey || e.metaKey) return;
+        const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+        if (e.key === "Escape") { e.preventDefault(); this.leave(); }
+        else if (d) { e.preventDefault(); this.step(d); }
+        else if (!this.dup) {
+          const o = this.choices()[Number(latin(e.key)) - 1];
+          if (o) { e.preventDefault(); this.choose(o.c); }
+        }
       },
+      choose(outcome) {
+        if (outcome === "duplicate" && !this.dup) { this.dup = true; this.$nextTick(() => document.getElementById("close-dup").focus()); return; }
+        callStatus(this.closing, { status: CLOSED, outcome, duplicate_of: this.dup ? latin(this.dupOf).replace(/\D/g, "") : "" });
+        this.leave();
+      },
+    });
+
+    A.data("rail", () => ({
+      ...closer(), tab: "open",
+      seek: false, want: 0, back: null, _root: null, // Alt+C: search, then close the first match
+      init() { this._root = this.$el; },
+      select(t) {
+        this.tab = t; this.closing = 0;
+        this.refresh();
+      },
+      refresh() { this.$nextTick(() => htmx.trigger("#call-list", "refresh")); },
+      field() { return document.getElementById("rail-search"); },
+      rows() { return [...this._root.querySelectorAll("#call-list [data-id]")]; },
+      row(id) { return this.rows().find((r) => Number(r.dataset.id) === id); },
+      // ↑ ↓ walk the list, and go between it and the search field.
+      arrows(e) {
+        const d = { ArrowDown: 1, ArrowUp: -1 }[e.key], all = this.rows();
+        if (!d || !all.length) return;
+        e.preventDefault();
+        const i = all.indexOf(e.target.closest("[data-id]")) + d;
+        if (i < 0) this.field().focus(); else if (all[i]) all[i].focus();
+      },
+      searchKey(e) {
+        if (e.key === "ArrowDown") return this.arrows(e);
+        if (!this.seek) return;
+        if (e.key === "Escape") { e.preventDefault(); this.leave(); }
+        else if (e.key === "Enter") { e.preventDefault(); this.want = Date.now(); this.refresh(); }
+        else if (/^\d$/.test(latin(e.key)) && Date.now() - this.want < 1500) e.preventDefault(); // an answer before the question is shown is not a search
+      },
+      // Alt+C with no saved call on the form: which one ended?
+      find() {
+        if (!this.seek) this.back = document.activeElement;
+        this.seek = true; this.closing = 0;
+        const go = () => { this.field().focus(); this.field().select(); };
+        go(); // at once: the next key is already the place
+        if (this.tab !== "open") { this.select("open"); if (document.activeElement !== this.field()) setTimeout(go, 40); } // hidden on «الوحدات»
+      },
+      // Enter waits for the list of what is typed now, not of an earlier letter.
+      listed(e) {
+        if (e.detail.target.id !== "call-list") return;
+        const q = new URL(e.detail.pathInfo.finalRequestPath, location.href).searchParams.get("q");
+        if (this.want && q === this.field().value) {
+          this.want = 0;
+          const first = this.rows()[0];
+          if (first) this.ask(Number(first.dataset.id));
+        } else if (this.closing && !this.row(this.closing)) this.leave(); // someone else closed it
+      },
+      ask(id) {
+        const f = openForm(), r = this.row(id);
+        if (f && f.s.id === id) { this.back = null; this.leave(); return f.askClose(); } // with what is being changed there
+        if (!r || this.tab !== "open") return;
+        if (!this.closing && !this.seek) this.back = document.activeElement;
+        this.closing = id; this.call = { ...r.dataset }; this.dup = false; this.dupOf = "";
+        this.$nextTick(() => { document.getElementById("close-ask").focus(); r.scrollIntoView({ block: "nearest" }); });
+      },
+      step(d) {
+        const f = openForm(), all = this.rows().filter((r) => !f || Number(r.dataset.id) !== f.s.id), to = all[all.indexOf(this.row(this.closing)) + d];
+        if (to) this.ask(Number(to.dataset.id));
+      },
+      // Back to where the operator was: closing one call does not disturb another being written.
+      leave() {
+        const at = document.activeElement, here = at === document.body || this._root.contains(at), back = this.back;
+        if (this.seek) { this.field().value = ""; this.refresh(); }
+        this.closing = this.want = 0; this.seek = false; this.back = null;
+        if (here && back && back.isConnected && back !== document.body) back.focus();
+      },
+    }));
+
+    // ── The map: a light for each open call ──
+    // Lights are placed on the chart in metres; "view" is the part of it on screen.
+    A.data("board", () => ({
+      ...closer(),
+      calls: [], view: { x: 0, y: 0, w: 1, h: 1 }, at: store.get("tetra.map") || "", ready: false, lost: false, moving: false, wall: false,
+      init() {
+        const sky = this.$refs.sky;
+        if (!this.regions().some((r) => r.name === this.at)) this.at = "";
+        this.show(this.fit("")); // the whole of the Mashaer first, then the part last looked at
+        const whole = () => {
+          // Full screen by the button or by F11, which the page is not told about.
+          this.wall = !!document.fullscreenElement || (innerHeight >= screen.height - 2 && innerWidth >= screen.width - 2);
+          document.documentElement.classList.toggle("on-wall", this.wall);
+        };
+        whole(); addEventListener("resize", whole); document.addEventListener("fullscreenchange", whole);
+        new ResizeObserver(() => { if (!this._raf) this.show(this.fit(this.at)); }).observe(sky);
+        setTimeout(() => { this.fly(this.fit(this.at)); this.refresh(); }, 500);
+        this.listen();
+        setInterval(() => this.refresh(), 60e3); // in case an announcement was missed
+      },
+      regions() { return A.store("dir").regions || []; },
+      listen() {
+        const es = new EventSource("/events");
+        es.addEventListener("calls-changed", () => this.refresh());
+        es.onopen = () => this.refresh();
+        // A server that restarts refuses for a moment, and the browser then stops trying.
+        es.onerror = () => { this.lost = true; if (es.readyState === 2) setTimeout(() => this.listen(), 5e3); };
+      },
+      async refresh() {
+        if (this._busy) { this._again = true; return; }
+        this._busy = true;
+        try {
+          const had = this.open().map((c) => c.id).slice(0, 300).join(",");
+          const r = await fetch("/map/calls?had=" + had);
+          if (r.redirected) { location.href = "/login"; return; }
+          if (!r.ok) throw new Error(r.status);
+          this.merge(await r.json());
+          this.lost = false;
+        } catch { this.lost = true; }
+        this._busy = false;
+        if (this._again) { this._again = false; this.refresh(); }
+      },
+      merge(now) {
+        const first = !this.ready, here = new Map(now.calls.map((c) => [c.id, c])), known = new Map(this.calls.map((c) => [c.id, c]));
+        const kept = this.calls.filter((c) => {
+          if (c.over || here.has(c.id)) return true;
+          if (!now.ended.includes(c.id)) return false; // deleted: it simply goes
+          const m = A.store("clock").mins(c.at);
+          c.over = m < 1 ? "أُغلق في حينه" : "أُغلق بعد " + A.store("clock").span(m);
+          setTimeout(() => { this.calls = this.calls.filter((x) => x.id !== c.id || !x.over); this.tags(); }, 7e3);
+          return true;
+        });
+        let n = 0;
+        now.calls.forEach((c) => {
+          const old = known.get(c.id);
+          if (old && !old.over) { Object.assign(old, c); return; }
+          if (old) kept.splice(kept.indexOf(old), 1); // closed a moment ago, and opened again
+          const lit = { ...c, over: "", fresh: true, side: "", wait: first ? 700 + Math.min(n++ * 140, 1800) : 0 };
+          kept.push(lit);
+          setTimeout(() => { const x = this.calls.find((y) => y.id === c.id); if (x) x.fresh = false; }, lit.wait + 9e3);
+        });
+        this.calls = kept.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.id - b.id));
+        this.ready = true;
+        if (this.closing && !here.has(this.closing)) this.leave();
+        this.tags();
+      },
+      open() { return this.calls.filter((c) => !c.over); },
+      lit() { return this.calls.filter((c) => c.x !== null); },
+      rest() { return this.open().filter((c) => !c.side); }, // with no light, or no room for its words
+      // Many lights at once are drawn smaller, so that each can still be told apart.
+      glow() { return Math.min(1, Math.max(0.3, 2 / Math.sqrt(this.lit().length || 1))).toFixed(2); },
+      late(c) { return !c.over && A.store("clock").long(c.at); },
+      line(c) { return [c.code, c.what, c.place, c.who].filter(Boolean).join(" · "); },
+      title() {
+        const n = this.open().length;
+        return n === 0 ? "لا نداء مفتوح" : n === 1 ? "نداء واحد مفتوح" : n === 2 ? "نداءان مفتوحان" : counted(n, "", "", "نداءات", "نداءً") + (n % 100 > 10 ? " مفتوحًا" : " مفتوحة");
+      },
+
+      // What to show for a مشعر, or for all: its box with a margin, widened to the shape of the screen.
+      fit(name) {
+        const rs = this.regions().filter((r) => !name || r.name === name), b = this.$refs.sky.getBoundingClientRect();
+        if (!rs.length || !b.width) return this.view;
+        const x0 = Math.min(...rs.map((r) => r.x)), y0 = Math.min(...rs.map((r) => r.y));
+        const x1 = Math.max(...rs.map((r) => r.x + r.w)), y1 = Math.max(...rs.map((r) => r.y + r.h));
+        const k = Math.max((x1 - x0) / (b.width * 0.86), (y1 - y0) / (b.height * 0.82)), w = b.width * k, h = b.height * k;
+        return { x: (x0 + x1 - w) / 2, y: (y0 + y1 - h) / 2, w, h };
+      },
+      show(v, moving = false) {
+        this.view = v; this.moving = moving;
+        this.$refs.dots.setAttribute("viewBox", [v.x, v.y, v.w, v.h].map((n) => n.toFixed(1)).join(" "));
+        if (!moving) this.tags();
+      },
+      go(name) { this.at = name; store.set("tetra.map", name); this.fly(this.fit(name)); },
+      fly(to, ms = 1500) {
+        cancelAnimationFrame(this._raf);
+        const from = { ...this.view }, t0 = performance.now(), mid = (v) => [v.x + v.w / 2, v.y + v.h / 2];
+        const same = Math.abs(from.w - to.w) < 1 && Math.abs(from.x - to.x) < 1 && Math.abs(from.y - to.y) < 1;
+        if (same || matchMedia("(prefers-reduced-motion: reduce)").matches) { this._raf = 0; return this.show(to); }
+        const [ax, ay] = mid(from), [bx, by] = mid(to), grow = Math.log(to.w / from.w);
+        const step = (t) => {
+          const p = Math.min(1, (t - t0) / ms), e = p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2;
+          const w = from.w * Math.exp(grow * e), h = w * to.h / to.w;
+          // Closing in, the way to go shrinks with the width, so the target stays on a straight line.
+          const q = Math.abs(grow) < 0.01 ? e : (1 - Math.exp(grow * e)) / (1 - Math.exp(grow));
+          this.show({ x: ax + (bx - ax) * q - w / 2, y: ay + (by - ay) * q - h / 2, w, h }, p < 1);
+          this._raf = p < 1 ? requestAnimationFrame(step) : 0;
+        };
+        this._raf = requestAnimationFrame(step);
+      },
+      spot(x, y) { const v = this.view; return `left:${((x - v.x) / v.w * 100).toFixed(3)}%;top:${((y - v.y) / v.h * 100).toFixed(3)}%`; },
+      // Words go beside a light only where they cover no other light and no other words;
+      // the calls left without are listed under the count.
+      tags() {
+        const b = this.$refs.sky.getBoundingClientRect(), em = parseFloat(getComputedStyle(this._root || this.$root).fontSize), v = this.view;
+        if (!b.width || !this.calls.length) return;
+        const px = (c) => [(c.x - v.x) / v.w * b.width, (c.y - v.y) / v.h * b.height];
+        const all = this.lit(), dots = all.map(px), taken = [], W = 17 * em, H = 4.6 * em, gap = 1.5 * em;
+        const top = { x: b.width - 19 * em, y: 0, w: 19 * em, h: 6 * em };
+        const hit = (p, q) => p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h;
+        const first = (c) => (c.id === this.closing ? 0 : c.over || c.fresh ? 1 : 2);
+        this.calls.forEach((c) => { if (c.x === null) c.side = ""; });
+        [...all].sort((p, q) => first(p) - first(q)).forEach((c) => {
+          const [x, y] = px(c);
+          const fits = (side) => {
+            const r = { x: side === "left" ? x - gap - W : x + gap, y: y - H / 2, w: W, h: H };
+            return r.x > 0 && r.x + W < b.width && r.y > 0 && r.y + H < b.height && !hit(r, top) && !taken.some((t) => hit(r, t))
+              && !dots.some(([dx, dy], i) => all[i] !== c && dx > r.x - em && dx < r.x + W + em && dy > r.y - em && dy < r.y + H + em) && (taken.push(r), true);
+          };
+          c.side = x < 0 || x > b.width || y < 0 || y > b.height ? "" : [c.side || "left", "left", "right"].find(fits) || "";
+        });
+      },
+
+      // Closing from the map.
+      key(e) {
+        const here = document.getElementById("close-ask").contains(e.target);
+        if (this.closing && !here && !e.altKey) return this.askKey(e); // answered before the question had the focus
+        if (e.altKey && !e.ctrlKey && e.code === "KeyC") {
+          e.preventDefault();
+          if (this.closing) this.step(1); else if (this.open().length) this.ask(this.open()[0].id); // the oldest first
+        } else if (e.code === "KeyF" && !e.altKey && !e.ctrlKey && !e.metaKey && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) this.full();
+      },
+      ask(id) {
+        const c = this.open().find((x) => x.id === id);
+        if (!c) return;
+        this.closing = id; this.call = { code: c.code || c.what, place: c.place, who: c.who, type: c.type }; this.dup = false; this.dupOf = "";
+        this.tags();
+        this.$nextTick(() => document.getElementById("close-ask").focus());
+      },
+      step(d) { const all = this.open(), to = all[(all.findIndex((c) => c.id === this.closing) + d + all.length) % all.length]; if (to) this.ask(to.id); },
+      leave() { this.closing = 0; this.tags(); },
+      full() { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); },
     }));
 
     // ── Code picker (contacts or case codes) ──
     A.data("picker", (kind, placeholder = "") => ({
-      kind, placeholder, value: "", q: "", open: false, hi: 0,
+      kind, placeholder, value: "", q: "", open: false, hi: 0, max: PAGE,
       list() {
         if (kind !== "codes") return A.store("dir").contacts;
         const t = A.store("form").type || "incident";
@@ -127,10 +386,13 @@
       // What this field was given lately comes first.
       field() { const f = this.$el.closest("[data-flow]"); return f ? f.dataset.flow : kind; },
       recent() { return (store.get("tetra.recent") || {})[this.field()] || []; },
-      results() {
-        const q = fold(this.q), k = tight(latin(this.q)), all = this.list(), recent = this.recent();
+      results() { return this.find(this.said()); },
+      // What was typed, read on the Arabic layout if as it stands it finds nothing.
+      said() { return /[a-z;'[\]`]/i.test(this.q) && !this.find(this.q).length && this.find(arabic(this.q)).length ? arabic(this.q) : this.q; },
+      find(typed) {
+        const q = fold(typed), k = tight(latin(typed)), all = this.list(), recent = this.recent();
         const seen = (o) => { const i = recent.indexOf(o.c); return i < 0 ? 99 : i; };
-        if (!q) return [...all].sort((a, b) => seen(a) - seen(b)).slice(0, 40);
+        if (!q) return [...all].sort((a, b) => seen(a) - seen(b)).slice(0, this.max);
         const short = /^(\D+)(\d+)$/.exec(k), rank = (o) => {
           if (o._k === k) return 0;
           if (o.c === OPS && o._k.startsWith(k)) return 0.5; // ع is enough
@@ -139,7 +401,7 @@
           return o._f.includes(q) ? 3 : 9;
         };
         return all.map((o) => [rank(o), seen(o), o]).filter((x) => x[0] < 9)
-          .sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 40).map((x) => x[2]);
+          .sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, this.max).map((x) => x[2]);
       },
       exact() { return !!A.store("dir").contactMap[norm(this.q)]; },
       info(v) {
@@ -154,13 +416,38 @@
       },
       focus() { this.$refs.q.focus(); },
       openList() { this.open = true; },
-      close() { this.open = false; this.q = ""; },
-      move(d) { const n = this.results().length; if (!n) return; this.open = true; this.hi = (this.hi + d + n) % n; },
+      close() { this.open = false; this.q = ""; this.max = PAGE; },
+      // One step wraps around once the whole list is drawn; a page stops at the ends.
+      move(d) {
+        if (!this.open) { this.hi = 0; this.openList(); return this.show(); }
+        if (this.hi + d >= this.max - 1) this.max += PAGE;
+        const n = this.results().length, to = this.hi + d;
+        if (!n) return;
+        this.hi = Math.abs(d) === 1 && n < this.max ? (to + n) % n : Math.min(Math.max(to, 0), n - 1);
+        this.show();
+      },
+      // Keeps the highlighted option in view.
+      show() {
+        this.$nextTick(() => { const l = this.$refs.list, o = l && l.querySelectorAll('[role="option"]')[this.hi]; if (o) o.scrollIntoView({ block: "nearest" }); });
+      },
+      more(el) { if (el.scrollTop + el.clientHeight > el.scrollHeight - 80 && this.results().length === this.max) this.max += PAGE; },
+      // Typing. A case code is taken as soon as no other code could follow: 91 is 9.1, but 71 may still be 7.10.
+      typed(e) {
+        this.openList(); this.hi = 0; this.max = PAGE; this.show();
+        const k = tight(latin(this.said())), field = this.field(), short = /^(\D+)(\d+)$/.exec(k);
+        if (!k || !/^insert/.test(e.inputType || "")) return;
+        let fits = [];
+        if (field === "code") fits = this.list().filter((c) => c._k.startsWith(k)).map((c) => [c, c._k === k]);
+        // A caller likewise: ط1 is طاقة 1 at once, but س1 may be سلامة 1 or سلامة 12.
+        else if (field === "caller" && short) fits = this.list().filter((c) => c._n && c._n[1].startsWith(short[1]) && c._n[2].startsWith(short[2])).map((c) => [c, c._n[2] === short[2]]);
+        if (fits.length === 1 && fits[0][1]) this.take(fits[0][0].c, this.q);
+      },
+      take(c, auto = "") { this.remember(c); this.value = c; this.close(); this.$dispatch("picked", { kind, auto }); },
       pick(i) {
         const o = this.results()[i];
         // Enter in an empty, closed field only opens the list: never pick what was not shown.
         if (!this.q && !this.open) { this.hi = 0; this.openList(); return; }
-        if (o) { this.remember(o.c); this.value = o.c; this.close(); this.$dispatch("picked", { kind }); }
+        if (o) this.take(o.c);
         else if (kind === "contacts" && this.q) this.useTyped();
       },
       remember(c) {
@@ -178,7 +465,7 @@
       logTab: "log", draftLine: "", ctxOpen: false, _dupTimer: null, editing: 0, editText: "",
       unitsFor: "", unitQ: "", agOpen: false,
       placeQ: "", placeHits: [], placeOpen: false, placeHi: 0, _placeSeq: 0, _placeFor: "", _root: null,
-      ops: OPS, later: false, asking: false, typing: { key: "", t: "" }, badCell: "", inCell: "", momentAt: 0, used: [],
+      ops: OPS, later: false, asking: false, typing: { key: "", t: "" }, badCell: "", inCell: "", momentAt: 0, used: [], auto: null, closing: false,
 
       init() {
         this._root = this.$el; // $root is lost once the field that asked for it is gone
@@ -242,28 +529,34 @@
         this.s.lat = good ? p.lat : null; this.s.lng = good ? p.lng : null;
       },
       // Place picker (Maximo locations: شاخص 17/404, دورة 311016, مبنى …).
-      async placeSearch() {
+      async placeSearch(e) {
         const q = this.placeQ.trim();
         const seq = ++this._placeSeq;
         if (!q) { this.placeHits = []; this.placeOpen = false; return; }
         try {
           const r = await fetch("/places?q=" + encodeURIComponent(q) + "&loc=" + encodeURIComponent(this.s.location || ""), { headers: { Accept: "application/json" } });
           if (!r.ok || seq !== this._placeSeq) return;
-          this.placeHits = await r.json(); this.placeHi = 0; this.placeOpen = true; this._placeFor = q;
+          this.placeHits = await r.json(); this.placeHi = 0; this.placeOpen = true; this._placeFor = q; this.placeShow();
+          const first = this.placeHits[0];
+          // Taken as soon as it can be no other place, even before its last digit: the rest, if it is still typed, is checked by autoKey.
+          if (first && first.sure && e && /^insert/.test(e.inputType || "") && this.placeQ.trim() === q)
+            this.placePick(0, { q, code: this.digits(first.code) === this.digits(q) ? "" : this.digits(first.code), until: e.timeStamp + QUICK, rest: e.timeStamp + REST });
         } catch { /* offline: «غير مدرج» still works */ }
       },
-      placeMove(d) { const n = this.placeHits.length + 1; this.placeOpen = true; this.placeHi = (this.placeHi + d + n) % n; },
+      placeMove(d) { const n = this.placeHits.length + 1; this.placeOpen = true; this.placeHi = (this.placeHi + d + n) % n; this.placeShow(); },
+      placeShow() { this.$nextTick(() => { const o = this._root.querySelectorAll('[data-flow="place"] [role="option"]')[this.placeHi]; if (o) o.scrollIntoView({ block: "nearest" }); }); },
       // Enter before the list is shown takes only the one place with exactly this number.
       async placeEnter() {
         const q = this.placeQ.trim();
         if (!q) return this.focusFlow("times");
         if (this._placeFor === q && this.placeOpen) return this.placePick(this.placeHi);
         await this.placeSearch();
-        const same = this.placeHits.map((p, i) => (p.label.split(" ").includes(latin(q)) ? i : -1)).filter((i) => i >= 0);
+        const same = this.placeHits.map((p, i) => (p.sure || p.label.split(" ").includes(latin(q)) ? i : -1)).filter((i) => i >= 0);
         if (this._placeFor === q && same.length === 1) this.placePick(same[0]);
       },
-      placePick(i) {
+      placePick(i, auto = null) {
         const p = this.placeHits[i];
+        if (auto) this.auto = { flow: "place", ...auto };
         if (!p) { if (this.placeQ.trim()) this.placeUnlisted(); return; }
         this.setPlace(p);
         this.placeQ = ""; this.placeHits = []; this.placeOpen = false; this._placeSeq++;
@@ -357,7 +650,10 @@
       pendingParties() { return this.s.requested.map((r, i) => (r && r !== OPS && this.resp(i) === "pending" ? i : -1)).filter((i) => i >= 0); },
       ackAll() { for (const i of this.pendingParties()) this.setResp(i, "responded"); },
       noResponse() { const i = this.pendingParties()[0]; if (i !== undefined) this.setResp(i, "no_response"); },
-      setStatus(v) { this.s.status = v; this.s.statusAt = this.nowTS(); },
+      setStatus(v) { this.s.status = v; this.s.statusAt = this.nowTS(); if (v !== CLOSED) this.closing = false; },
+      // Alt+C on a saved call: saying how it ended closes and saves it.
+      canClose() { return !!this.s.id && this.s.saved.status !== CLOSED; },
+      askClose() { this.setStatus(CLOSED); this.closing = true; this.finish(); },
       requestPresence() {
         const r = this.others().join(" و ") || "الجهات";
         const where = [this.s.place && this.s.place.label, this.s.site].filter(Boolean).join(" ");
@@ -365,9 +661,48 @@
       },
 
       // ── keyboard flow ──
+      // After a field was taken without Enter: an Enter pressed out of habit, in the
+      // same rhythm as the typing, does nothing; Backspace goes back to what was typed.
+      // The rest of a sign's number is taken in too, and a digit that is not in it
+      // means another number was being typed: back to the field, with all of it.
+      autoKey(e) {
+        const a = this.auto, plain = !e.ctrlKey && !e.altKey && !e.metaKey;
+        if (!a || ["Shift", "Alt", "Control", "Meta"].includes(e.key)) return;
+        // While one field gives way to the next, a fast key may come when neither has the focus.
+        if (e.target !== document.body && !this._root.contains(e.target)) { this.auto = null; return; }
+        if (a.back) {
+          if (e.target.closest('[data-flow="place"]') || !plain || !/^[\d/]$/.test(latin(e.key))) { this.auto = null; return; }
+          e.preventDefault(); e.stopPropagation(); this.placeQ += latin(e.key);
+          return;
+        }
+        if (a.code && plain && e.timeStamp < a.rest && /^[\d/]$/.test(latin(e.key))) {
+          e.preventDefault(); e.stopPropagation();
+          a.q += latin(e.key); a.until = e.timeStamp + QUICK; a.rest = e.timeStamp + REST;
+          const n = this.digits(a.q);
+          if (!a.code.startsWith(n)) this.reopen("place", a.q);
+          else if (a.code === n) a.code = ""; // all of it: the next digit is for the next field
+          return;
+        }
+        const habit = e.key === "Enter" && !e.ctrlKey && e.timeStamp < a.until, back = e.key === "Backspace" && !e.target.value;
+        if (!habit) this.auto = null;
+        if (!habit && !back) return;
+        e.preventDefault(); e.stopPropagation();
+        if (back) { this.auto = null; this.reopen(a.flow, a.q.slice(0, -1)); }
+      },
+      reopen(flow, q) {
+        const input = () => this._root.querySelector(`[data-flow="${flow}"] input[role=combobox]`);
+        if (flow !== "place") {
+          if (flow === "code") this.s.caseCode = ""; else this.s.callerCode = "";
+          this.$nextTick(() => { const el = input(), list = A.$data(el); list.q = q; list.hi = 0; el.focus(); list.openList(); });
+        } else {
+          this.clearPlace(); this.placeQ = q; this.auto = { flow, q, back: true };
+          this.$nextTick(() => { input().focus(); this.placeSearch(); });
+        }
+      },
       advance(e) {
         const from = e.target.closest("[data-flow]");
         if (!from) return;
+        if (e.detail.auto) this.auto = { flow: from.dataset.flow, q: e.detail.auto, until: e.timeStamp + HABIT };
         const order = { caller: this.usesRequested() ? "req" : "code", req: "code", code: "risk" }[from.dataset.flow];
         this.$nextTick(() => setTimeout(() => this.focusFlow(order), 30));
       },
@@ -402,7 +737,10 @@
           name = "times";
         }
         if (name === "times") {
-          const cells = this.cells(), i = cells.findIndex((c) => !c.off && !c.on);
+          // A live call already has its time, so go straight to calling the stations.
+          const live = !this.s.manual && !this.writtenLater() && !this.moment("call");
+          const cells = this.cells(), call = live ? cells.findIndex((c) => c.key === "prepared" && !c.off && !c.on) : -1;
+          const i = call < 0 ? cells.findIndex((c) => !c.off && !c.on) : call;
           return i < 0 ? this.finish() : this.focusCell(cells[i].key);
         }
         if (name === "line") return this.focusLine();
@@ -496,19 +834,30 @@
         // Move on as soon as no further digit could change the meaning.
         if (d.length === 4 || (d.length === 3 && n >= 300) || (key !== "call" && d.length === 2 && n > 23 && n < 60)) this.cellEnter(key);
       },
-      // Leaving a cell keeps what was typed in it. false = it is not a time.
+      // The stations cannot be called before the call, nor half a day from now: such
+      // a time, typed while the call has none of its own, is the call's.
+      isCallTime(key, t, v) {
+        if (key !== "prepared" || this.s.id || this.s.manual || t.replace(/\D/g, "").length < 3) return false;
+        const min = (x) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3, 5)), d = min(v) - min(this.s.time);
+        return d < 0 || d > 720;
+      },
+      // Leaving a cell keeps what was typed in it. false = it is not a time, "call" = it was the call's.
       commitCell(key) {
         if (this.typing.key !== key) return true;
         const t = latin(this.typing.t).trim(), v = this.readCell(key, t);
         if (t && !v) { this.badCell = key; return false; }
-        this.setCell(key, !!t, v); this.typing = { key: "", t: "" };
-        return true;
+        const call = !!t && this.isCallTime(key, t, v);
+        this.setCell(call ? "call" : key, !!t, v); this.typing = { key: "", t: "" };
+        return call ? "call" : true;
       },
       cellEnter(key) {
         const c = this.cells().find((x) => x.key === key), m = this.moment(key);
-        if (this.typing.key === key) { if (!this.commitCell(key)) return; }
-        else if (!c.at && m) this.useMoment(key, m);
-        else if (!c.on && key === "prepared" && !this.writtenLater()) this.setCell(key, true, this.nowTS());
+        if (this.typing.key === key) {
+          const done = this.commitCell(key);
+          if (!done) return;
+          if (done === "call") return this.focusCell(key);
+        } else if (!c.at && m) this.useMoment(key, m);
+        else if (!c.on && key === "prepared" && !this.writtenLater()) { this.setCell(key, true, this.nowTS()); return this.$nextTick(() => this.submit(this._root)); } // called this minute: nothing is left but to save
         this.nextCell(key);
       },
       nextCell(key, d = 1) {
@@ -527,8 +876,15 @@
           if (b) b.focus();
         });
       },
-      setOutcome(c) { this.s.outcome = this.s.outcome === c ? "" : c; if (this.s.outcome && c !== "duplicate" && !this.s.id) this.finish(); },
+      setOutcome(c) {
+        this.s.outcome = this.s.outcome === c ? "" : c;
+        if (!this.s.outcome) return;
+        if (this.closing && c === "duplicate") this.$nextTick(() => { this.$refs.dupOf.focus(); this.$refs.dupOf.select(); }); // of which? Enter saves
+        else if (this.closing) this.submit(this._root);
+        else if (c !== "duplicate" && !this.s.id) this.finish();
+      },
       outcomeKey(e) {
+        if (e.key === "Escape" && this.closing) { this.setStatus(this.s.saved.status); this.s.statusAt = ""; return; }
         const o = A.store("dir").outcomes[Number(latin(e.key)) - 1];
         if (!o || e.ctrlKey || e.altKey) return;
         e.preventDefault();
@@ -797,6 +1153,7 @@
                 b.title = "هذا البلاغ مكرر لهذا النداء";
                 b.addEventListener("click", () => { this.s.outcome = "duplicate"; this.s.duplicateOf = +row.dataset.id; });
                 const wrap = document.createElement("div"); wrap.className = "relative";
+                row.querySelector("[data-by]").style.visibility = "hidden"; // the button is there
                 row.replaceWith(wrap); wrap.append(row, b); // rows are buttons: no button inside
               });
             });
@@ -840,7 +1197,7 @@
         const times = (x) => ({ ...x, preparedAt: this.when(x.preparedAt), arrivedAt: this.when(x.arrivedAt) });
         return JSON.stringify({ ...this.s, requested: req, responses: resp, responsesAt: respAt, statusAt: this.when(this.s.statusAt),
                                 stations: this.s.stations.map((st) => ({ ...times(st), units: st.units.map(times) })),
-                                newNotes: this.s.newNotes.map((n) => ({ ...n, at: this.when(n.at) })), events: [], saved: {} });
+                                newNotes: this.s.newNotes.map((n) => ({ ...n, at: this.when(n.at) })), events: [], saved: { status: this.s.saved.status || "" } });
       },
 
       // ── draft (kept locally, offered back on the next new call) ──
@@ -865,7 +1222,7 @@
     }));
   });
 
-  // ── global shortcuts: Alt+N new call · / search ──
+  // ── global shortcuts: Alt+N new call · Alt+C close a call · Alt+M map · / search ──
   // Hold Alt to reveal key tips.
   const keys = (on) => document.documentElement.classList.toggle("show-keys", on);
   document.addEventListener("keydown", (e) => { if (e.key === "Alt") keys(true); });
@@ -874,6 +1231,14 @@
   document.addEventListener("keydown", (e) => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
     if (e.altKey && (e.key === "n" || e.key === "N" || e.code === "KeyN")) { e.preventDefault(); const b = document.getElementById("new-call"); if (b) b.click(); }
+    else if (e.altKey && !e.ctrlKey && e.code === "KeyC" && window.Alpine) {
+      const f = document.getElementById("call-form"), r = document.querySelector('[x-data="rail"]'), row = e.target.closest("#call-list [data-id]");
+      if (!f || !r) return;
+      e.preventDefault();
+      const form = Alpine.$data(f), rail = Alpine.$data(r);
+      if (row && rail.tab === "open") rail.ask(Number(row.dataset.id)); else if (form.canClose()) form.askClose(); else rail.find();
+    }
+    else if (e.altKey && !e.ctrlKey && e.code === "KeyM") { e.preventDefault(); location.href = document.getElementById("board") ? "/" : "/map"; }
     else if (e.key === "/" && !typing) { const s = document.getElementById("rail-search"); if (s) { e.preventDefault(); s.focus(); } }
     else if (e.key === "F9" && window.Alpine) {
       e.preventDefault();
@@ -903,7 +1268,9 @@
       if (window.Alpine) Alpine.store("moments").drop(Alpine.$data(rq.elt).used);
     }
   });
-  document.addEventListener("toast", (e) => window.Alpine && Alpine.store("toasts").push(e.detail.msg, e.detail.level));
+  // In full screen the map says it itself: the light goes out.
+  const onWall = () => document.documentElement.classList.contains("on-wall");
+  document.addEventListener("toast", (e) => window.Alpine && !(e.detail.level === "ok" && onWall()) && Alpine.store("toasts").push(e.detail.msg, e.detail.level, undefined, e.detail.undo));
   document.addEventListener("htmx:responseError", (e) => {
     const s = e.detail.xhr.status;
     const msg = s === 403 ? "لا تملك صلاحية لهذا الإجراء." : s === 404 ? "العنصر غير موجود (ربما حُذف)." : "حدث خطأ في الخادم. حاول مرة أخرى.";

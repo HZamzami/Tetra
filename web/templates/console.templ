@@ -1,6 +1,10 @@
 package views
 
-import "github.com/HZamzami/tetra/internal/calls"
+import (
+	"strings"
+
+	"github.com/HZamzami/tetra/internal/calls"
+)
 
 templ Console(vm ConsoleVM) {
 	@Base("النداءات") {
@@ -18,7 +22,7 @@ templ Console(vm ConsoleVM) {
 }
 
 templ rail(vm ConsoleVM) {
-	<aside class="no-print hidden min-h-0 flex-col border-e border-line bg-surface xl:flex" x-data="rail">
+	<aside class="no-print hidden min-h-0 flex-col border-e border-line bg-surface xl:flex" x-data="rail" @htmx:after-on-load="listed($event)">
 		<div class="flex flex-col gap-2.5 p-4 pb-3">
 			<button
 				type="button"
@@ -46,6 +50,8 @@ templ rail(vm ConsoleVM) {
 						id="rail-search"
 						class="h-full min-w-0 flex-1 bg-transparent outline-hidden"
 						placeholder="بحث"
+						:placeholder="seek ? 'أيها انتهى؟ 17404' : 'بحث'"
+						@keydown="searchKey($event)"
 						hx-get="/calls"
 						hx-trigger="input changed delay:300ms, search"
 						hx-target="#call-list"
@@ -61,23 +67,64 @@ templ rail(vm ConsoleVM) {
 				</select>
 			</form>
 		</div>
-		<div sse-connect="/events" class="flex min-h-0 flex-1 flex-col border-t border-line">
+		<!-- while a call is being closed the list is only as tall as its rows, so the question is next to them -->
+		<div sse-connect="/events" class="flex min-h-0 flex-col border-t border-line" :class="closing ? 'flex-initial' : 'flex-1'">
 			<div
 				id="call-list"
-				class="min-h-0 flex-1 overflow-y-auto scroll-thin"
+				class="min-h-0 overflow-y-auto scroll-thin"
+				:class="closing ? 'flex-initial' : 'flex-1'"
 				hx-get="/calls"
 				hx-trigger="load, refresh, sse:calls-changed, sse:net-changed"
 				hx-include="#rail-filters"
 				hx-swap="innerHTML"
+				@keydown="arrows($event)"
 			>
 				<p class="p-8 text-center text-ink-3">جارٍ التحميل…</p>
 			</div>
 		</div>
-		<div class="border-t border-line p-2">
+		@closeAsk()
+		<div class="mt-auto border-t border-line p-2">
 			<button type="button" class="btn btn-sm w-full" @click="$refs.exp.showModal()">@IconDownload() تصدير إلى Excel</button>
 		</div>
 		@exportDialog()
 	</aside>
+}
+
+// closeAsk closes the call ticked in the list: one more click, or its number.
+// It sits outside the list, which is redrawn whenever anyone saves a call.
+// :hidden, not x-show: x-show waits a moment, and what is not shown yet cannot
+// take the focus.
+templ closeAsk() {
+	<div
+		id="close-ask"
+		class="border-b border-line bg-surface-2 p-3 outline-hidden"
+		:hidden="!closing"
+		x-cloak
+		tabindex="-1"
+		role="group"
+		aria-labelledby="close-what"
+		hx-sync="this:queue all"
+		@keydown="askKey($event)"
+	>
+		<div id="close-what" class="flex items-center gap-2">
+			<b class="num font-sign font-bold" x-text="call.code"></b>
+			<span class="min-w-0 truncate text-[0.88rem] font-semibold" x-text="[call.place, call.who].filter(Boolean).join(' · ')"></span>
+			<button type="button" class="ms-auto text-ink-3 hover:text-ink" @click="leave()" aria-label="رجوع" title="رجوع (Esc)">@IconX()</button>
+		</div>
+		<p class="mb-1.5 mt-0.5 text-[0.82rem] text-ink-2" x-text="call.type === 'incident' ? 'كيف انتهى البلاغ؟' : 'هل انتهى هذا النداء؟'"></p>
+		<div class="grid grid-cols-2 gap-1.5" :hidden="dup">
+			<template x-for="(o, i) in choices()" :key="o.c">
+				<button type="button" class="btn btn-sm justify-start gap-1.5" @click="choose(o.c)"><span class="num text-[0.72rem] text-ink-3" x-text="i + 1"></span><span x-text="o.n"></span></button>
+			</template>
+		</div>
+		<form class="flex items-center gap-1.5" :hidden="!dup" @submit.prevent="choose('duplicate')">
+			<label class="field flex min-w-0 flex-1 items-center gap-1.5">
+				<span class="whitespace-nowrap text-[0.78rem] font-semibold text-ink-3">مكرر للنداء رقم</span>
+				<input id="close-dup" class="num w-full min-w-0 bg-transparent font-semibold outline-hidden" inputmode="numeric" autocomplete="off" x-model="dupOf"/>
+			</label>
+			<button type="submit" class="btn btn-primary btn-sm">إغلاق</button>
+		</form>
+	</div>
 }
 
 templ railTab(key, label, countID string) {
@@ -131,7 +178,7 @@ templ CallList(rows []calls.Call, counts map[string]int64, recentAfter, shiftSta
 		<p class="border-b border-line bg-warn-soft px-5 py-1.5 text-[0.8rem] font-semibold">بقي مفتوحًا من ورديات سابقة: <span class="num">{ Itoa(int64(n)) }</span></p>
 	}
 	for _, c := range rows {
-		@callRow(c, c.UpdatedAt >= recentAfter, inherited(c, shiftStart))
+		@callRow(c, c.UpdatedAt >= recentAfter, inherited(c, shiftStart), c.Status != StatusClosed)
 	}
 	@Counts(counts)
 }
@@ -144,7 +191,7 @@ templ SimilarCalls(groups []calls.SimilarGroup) {
 	for _, g := range groups {
 		<p class={ "px-3 py-1 text-[0.78rem] font-semibold", templ.KV("bg-warn-soft", g.SamePlace), templ.KV("text-ink-3", !g.SamePlace) }>{ g.Why }</p>
 		for _, c := range g.Calls {
-			@callRow(c, false, false)
+			@callRow(c, false, false, false)
 		}
 	}
 }
@@ -168,15 +215,44 @@ func leftOpen(rows []calls.Call, shiftStart string) (n int) {
 	return n
 }
 
-templ callRow(c calls.Call, recent, old bool) {
+// callRow is one call in a list: what and for how long, then where and who.
+// canClose adds the tick that closes it (in the rail only).
+templ callRow(c calls.Call, recent, old, canClose bool) {
+	if canClose {
+		<div class="relative" data-row={ Itoa(c.ID) } :class="closing === Number($el.dataset.row) && 'bg-warn-soft'">
+			@callRowMain(c, recent, old, true)
+			<button
+				type="button"
+				class="absolute end-3 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full border border-line-strong text-ink-3 transition-colors hover:border-ok hover:bg-ok hover:text-white"
+				@mousedown.prevent
+				@click="ask(Number($el.parentElement.dataset.row))"
+				tabindex="-1"
+				title="إغلاق النداء (Alt+C)"
+				aria-label={ "إغلاق النداء رقم " + Itoa(c.ID) }
+			>@IconCheck()</button>
+		</div>
+	} else {
+		@callRowMain(c, recent, old, false)
+	}
+}
+
+templ callRowMain(c calls.Call, recent, old, canClose bool) {
 	{{ req, more := FirstParty(c.RequestedCode) }}
+	{{ toUs := req == opsCode && more == 0 && c.CallerCode != "" }}
 	<button
 		type="button"
-		class={ "group relative block w-full border-b border-line py-3 pe-4 ps-5 text-start transition-colors hover:bg-surface-2", templ.KV("animate-arrive", recent) }
+		if canClose {
+			id={ "row-" + Itoa(c.ID) }
+		}
+		class={ "group relative block w-full border-b border-line py-3 ps-5 text-start transition-colors hover:bg-surface-2", templ.KV("pe-4", !canClose), templ.KV("pe-[3.25rem]", canClose), templ.KV("animate-arrive", recent) }
 		hx-get={ CallURL(c.ID, "/edit") }
 		hx-target="#call-form"
 		hx-swap="outerHTML"
 		data-id={ Itoa(c.ID) }
+		data-type={ c.Type }
+		data-code={ c.CaseCode }
+		data-place={ callPlace(c) }
+		data-who={ c.CallerCode }
 		:class="$store.form.id === Number($el.dataset.id) ? '!bg-surface-3 shadow-[inset_-4px_0_0_var(--gold)]' : ''"
 	>
 		<span class={ "absolute inset-y-1.5 start-0 w-1 rounded-e-full", RiskDot(c.Level) } title={ c.Level }></span>
@@ -185,33 +261,71 @@ templ callRow(c calls.Call, recent, old bool) {
 				<span class="rounded bg-surface-3 px-1.5 text-[0.72rem] font-bold leading-5 text-ink-2">{ c.TypeName }</span>
 			}
 			<span class="num font-sign font-bold leading-none">{ c.CaseCode }</span>
-			if c.Location != "" {
-				<span class={ "rounded px-1 text-[0.7rem] font-bold leading-4 text-white", LocationBg(c.Location) }>{ c.Location }</span>
-			}
+			<span class="min-w-0 flex-1 truncate text-[0.8rem] text-ink-2" title={ c.CaseDesc }>{ c.CaseDesc }</span>
 			if c.Status == StatusInProgress {
-				<span class="rounded bg-warn-soft px-1 text-[0.7rem] font-bold leading-4 text-warn">قيد المعالجة</span>
+				<span class="shrink-0 rounded bg-warn-soft px-1 text-[0.7rem] font-bold leading-4 text-warn">قيد المعالجة</span>
 			}
 			if old {
-				<span class="rounded bg-warn-soft px-1 text-[0.7rem] font-bold leading-4" title={ "من وردية سابقة · " + c.CallDate }>وردية سابقة</span>
+				<span class="shrink-0 rounded bg-warn-soft px-1 text-[0.7rem] font-bold leading-4" title={ "من وردية سابقة · " + c.CallDate }>وردية سابقة</span>
 			}
 			if c.NoResponse > 0 {
-				<span class="rounded bg-alarm-soft px-1 text-[0.7rem] font-bold leading-4 text-alarm" title="أطراف لم تستجب">✕{ Itoa(int64(c.NoResponse)) }</span>
+				<span class="shrink-0 rounded bg-alarm-soft px-1 text-[0.7rem] font-bold leading-4 text-alarm" title="أطراف لم تستجب">✕{ Itoa(int64(c.NoResponse)) }</span>
 			}
-			<span class="min-w-0 flex-1 truncate text-[0.8rem] text-ink-2">{ c.CaseDesc }</span>
-			<span class="num shrink-0 text-[0.8rem] text-ink-3">{ shortTime(c.CallTime) }</span>
+			if c.Status == StatusClosed {
+				<span class="num shrink-0 text-[0.8rem] text-ink-3">{ shortTime(c.CallTime) }</span>
+			} else {
+				<span
+					class="shrink-0 text-[0.8rem]"
+					data-at={ c.CalledAt }
+					title={ "بدأ " + c.CallDate + " " + shortTime(c.CallTime) }
+					:class="$store.clock.long($el.dataset.at) ? 'font-bold text-alarm' : 'text-ink-3'"
+					x-text="$store.clock.since($el.dataset.at)"
+				></span>
+			}
 		</div>
-		<div class="mt-1.5 flex min-w-0 items-center gap-1">
-			@Plate(c.CallerCode, c.CallerDept, c.CallerName != "", "sm")
-			if c.CallerCode != "" && req != "" {
-				<span class="text-ink-3">@IconArrow()</span>
+		<div class="mt-1.5 flex min-w-0 items-center gap-1.5">
+			if c.Location != "" {
+				<span class={ "shrink-0 rounded px-1 text-[0.7rem] font-bold leading-4 text-white", LocationBg(c.Location) }>{ c.Location }</span>
 			}
-			@Plate(req, firstDept(c.RequestedDept), c.RequestedName != "", "sm")
-			if more > 0 {
-				<span class="text-xs font-bold text-ink-3">+{ Itoa(int64(more)) }</span>
+			if p := callPlace(c); p != "" {
+				<b class="min-w-0 truncate text-[0.85rem] font-semibold" title={ p }>{ p }</b>
 			}
-			<span class="ms-auto truncate ps-2 text-[0.75rem] text-ink-3">{ c.OfficerName } · <span class="num">#{ Itoa(c.ID) }</span></span>
+			<span class="flex shrink-0 items-center gap-1">
+				@Plate(c.CallerCode, c.CallerDept, c.CallerName != "", "sm")
+				if c.CallerCode != "" && req != "" && !toUs {
+					<span class="text-ink-3">@IconArrow()</span>
+				}
+				if !toUs {
+					@Plate(req, firstDept(c.RequestedDept), c.RequestedName != "", "sm")
+				}
+				if more > 0 {
+					<span class="text-xs font-bold text-ink-3">+{ Itoa(int64(more)) }</span>
+				}
+			</span>
+			<span data-by class="min-w-0 flex-1 basis-0 truncate text-end text-[0.75rem] text-ink-3" title={ c.OfficerName }><span class="num">#{ Itoa(c.ID) }</span> · { c.OfficerName }</span>
 		</div>
 	</button>
+}
+
+// opsCode is this center's own call-sign. Most calls are made to it, so a list
+// row shows only who called.
+const opsCode = "عمليات كدانة"
+
+// callPlace is where a call is, short enough for a row: the picked place, or
+// what was typed instead.
+func callPlace(c calls.Call) string {
+	if c.PlaceLabel != "" {
+		return strings.Replace(c.PlaceLabel, "دورة مياه", "دورة", 1)
+	}
+	return c.Site
+}
+
+// CallWhere is where a call is, or its مشعر when that is all that is known.
+func CallWhere(c calls.Call) string {
+	if p := callPlace(c); p != "" {
+		return p
+	}
+	return c.Location
 }
 
 // UnitEntry is one call-sign's latest announced status.

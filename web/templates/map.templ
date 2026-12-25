@@ -1,0 +1,80 @@
+package views
+
+import (
+	"github.com/HZamzami/tetra/internal/auth"
+	"github.com/HZamzami/tetra/internal/places"
+)
+
+// MapVM is the wall screen.
+type MapVM struct {
+	Session auth.Session
+	Chart   *places.Chart
+	DirJSON string
+}
+
+// Map is the Mashaer at night: the places draw themselves as dots, and every
+// open call is a light where it happened. In full screen only the picture is
+// left. The lights are placed by the "board" component in static/js/app.js.
+templ Map(vm MapVM) {
+	@Base("الخريطة") {
+		@templ.Raw(`<script id="dir-data" type="application/json">` + vm.DirJSON + `</script>`)
+		<div class="flex h-dvh flex-col overflow-hidden">
+			<div class="board-hide">
+				@Header(vm.Session, "map")
+			</div>
+			<main id="board" class="board theme-night min-h-0 flex-1" x-data="board" @keydown.window="key($event)">
+				<div class="absolute inset-0" x-ref="sky" :class="moving && 'is-moving'" :style="'--glow:' + glow()">
+					<svg class="board-dots" x-ref="dots" preserveAspectRatio="none" viewBox="0 0 16000 9000" aria-hidden="true">
+						<path class="dots-other" d={ vm.Chart.Others }></path>
+						<path class="dots-sign" d={ vm.Chart.Signs }></path>
+					</svg>
+					<template x-for="r in regions()" :key="r.name">
+						<span class="board-name" :class="at === '' && 'is-on'" :style="spot(r.x + r.w / 2, r.y)" x-text="r.name"></span>
+					</template>
+					<template x-for="c in lit()" :key="c.id">
+						<div class="lamp" :class="{ 'is-late': late(c), 'is-new': c.fresh, 'is-over': c.over, 'is-picked': closing === c.id }" :style="spot(c.x, c.y) + ';--wait:' + c.wait + 'ms'">
+							<i class="lamp-glow"></i>
+							<i class="lamp-ring"></i><i class="lamp-ring"></i><i class="lamp-ring"></i>
+							<button type="button" class="lamp-core" :disabled="c.over" @click="ask(c.id)" :aria-label="line(c)" :title="line(c)"></button>
+							<div class="lamp-tag" :class="c.side ? 'at-' + c.side : 'hidden'" @click="c.over || ask(c.id)">
+								<p class="lamp-what"><b class="num" x-text="c.code"></b> <span x-text="c.what"></span></p>
+								<p class="lamp-where"><span x-text="(c.near ? 'قرب ' : '') + c.place"></span><span x-show="c.who" x-text="' · ' + c.who"></span></p>
+								<p class="lamp-when" x-text="c.over ? c.over : $store.clock.since(c.at)"></p>
+							</div>
+						</div>
+					</template>
+				</div>
+				<section class="board-count" x-ref="count" aria-live="polite">
+					<h1 x-text="title()" x-show="ready" x-cloak></h1>
+					<p class="board-off" x-show="lost" x-cloak>انقطع الاتصال: ما تراه قد تغيّر</p>
+					<ul>
+						<template x-for="c in rest().slice(0, 8)" :key="c.id">
+							<li>
+								<button type="button" @click="ask(c.id)" :class="late(c) && 'is-late'">
+									<b class="num" x-text="c.code || c.what"></b>
+									<span class="min-w-0 truncate" x-text="[c.place, c.who].filter(Boolean).join(' · ')"></span>
+									<span class="lamp-when" x-text="$store.clock.since(c.at)"></span>
+								</button>
+							</li>
+						</template>
+					</ul>
+					<p class="lamp-where" x-show="rest().length > 8" x-text="'وغيرها ' + (rest().length - 8)"></p>
+				</section>
+				<div class="board-ask">
+					@closeAsk()
+				</div>
+				<div class="board-clock">
+					<span class="num" x-text="$store.clock.time.slice(0, 5)"></span>
+					<img src={ Asset("img/kidana-dark.svg") } alt="كدانة"/>
+				</div>
+				<nav class="board-views board-hide" aria-label="المشاعر">
+					<button type="button" @click="go('')" :aria-pressed="at === ''">الكل</button>
+					<template x-for="r in regions()" :key="r.name">
+						<button type="button" @click="go(r.name)" :aria-pressed="at === r.name" x-text="r.name"></button>
+					</template>
+				</nav>
+				<button type="button" class="board-full board-hide" @click="full()">ملء الشاشة <span class="kbd">F</span></button>
+			</main>
+		</div>
+	}
+}

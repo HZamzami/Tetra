@@ -98,13 +98,15 @@ WHERE c.deleted_at IS NULL
        OR CAST(c.id AS TEXT) = @q
        OR c.caller_code LIKE '%' || @q || '%'
        OR c.code LIKE '%' || @q || '%'
+       OR (c.code LIKE '%.%' AND replace(c.code, '.', '') = @q)
        OR k.description LIKE '%' || @q || '%'
        OR c.site LIKE '%' || @q || '%'
-       OR c.place_code = @q
+       OR c.place_code LIKE '%' || @q || '%'
+       OR (c.place_code LIKE '%/%' AND (replace(c.place_code, '/', '') = @q OR (length(@q) >= 4 AND replace(c.place_code, '/', '') LIKE @q || '%')))
        OR c.notes LIKE '%' || @q || '%'
        OR c.malik_ref = @q
-       OR EXISTS (SELECT 1 FROM call_parties p WHERE p.call_id = c.id AND p.contact_code LIKE '%' || @q || '%')
-       OR EXISTS (SELECT 1 FROM call_events e WHERE e.call_id = c.id AND e.kind = 'note' AND e.detail LIKE '%' || @q || '%'))
+       OR c.id IN (SELECT p.call_id FROM call_parties p WHERE p.contact_code LIKE '%' || @q || '%')
+       OR c.id IN (SELECT e.call_id FROM call_events e WHERE e.kind = 'note' AND e.detail LIKE '%' || @q || '%'))
 ORDER BY c.called_at DESC, c.id DESC
 LIMIT @lim;
 

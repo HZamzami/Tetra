@@ -396,18 +396,40 @@ func DirJSON(dir *directory.Directory) string {
 		}
 		out.Types = append(out.Types, dirType{C: t.Code, N: t.Name, Def: def})
 	}
-	for _, s := range dir.Shifts() {
-		out.Shifts = append(out.Shifts, dirShift{N: s.Name, S: s.Start})
-	}
+	out.Shifts = dirShifts(dir)
 	out.Assess = calls.LevelAssessing
 	for _, a := range dir.Agencies() {
 		out.Agencies = append(out.Agencies, a.Code)
 	}
-	for _, o := range calls.Outcomes {
-		out.Outcomes = append(out.Outcomes, dirOutcome{C: o.Code, N: o.Label})
-	}
+	out.Outcomes = dirOutcomes()
 	b, _ := json.Marshal(out)
 	return string(b)
+}
+
+// MapDirJSON is the little the wall screen needs of the directory, and the boxes it can show.
+func MapDirJSON(dir *directory.Directory, chart *places.Chart) string {
+	out := struct {
+		Contacts []dirContact    `json:"contacts"`
+		Codes    []dirCode       `json:"codes"`
+		Shifts   []dirShift      `json:"shifts"`
+		Outcomes []dirOutcome    `json:"outcomes"`
+		Regions  []places.Region `json:"regions"`
+	}{Contacts: []dirContact{}, Codes: []dirCode{}, Shifts: dirShifts(dir), Outcomes: dirOutcomes(), Regions: chart.Regions}
+	return JSON(out)
+}
+
+func dirShifts(dir *directory.Directory) (out []dirShift) {
+	for _, s := range dir.Shifts() {
+		out = append(out, dirShift{N: s.Name, S: s.Start})
+	}
+	return out
+}
+
+func dirOutcomes() (out []dirOutcome) {
+	for _, o := range calls.Outcomes {
+		out = append(out, dirOutcome{C: o.Code, N: o.Label})
+	}
+	return out
 }
 
 func JSON(v any) string {

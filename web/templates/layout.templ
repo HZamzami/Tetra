@@ -56,6 +56,7 @@ templ Header(s auth.Session, active string) {
 		</a>
 		<nav class="flex items-center gap-1">
 			@navLink("/", "النداءات", active == "console")
+			@navLink("/map", "الخريطة", active == "map")
 			if s.IsAdmin() {
 				@navLink("/admin/users", "الإدارة", active == "admin")
 			}
@@ -113,6 +114,7 @@ templ Toasts() {
 					<span x-show="t.level !== 'ok'" class="font-sign text-sm font-bold">!</span>
 				</span>
 				<span class="flex-1" x-text="t.msg"></span>
+				<button type="button" class="btn btn-sm" x-show="t.undo" @click="$store.toasts.undo(t)">تراجع</button>
 				<button type="button" class="text-ink-3 hover:text-ink" @click="$store.toasts.dismiss(t.id)" aria-label="إغلاق">@IconX()</button>
 			</div>
 		</template>

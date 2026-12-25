@@ -1,8 +1,12 @@
 package places
 
 import (
+	"encoding/csv"
 	"strings"
 	"testing"
+
+	"github.com/HZamzami/tetra/internal/db"
+	"github.com/HZamzami/tetra/internal/directory"
 )
 
 // Rows as they appear in the Maximo Mina export (trimmed to the columns used).
@@ -122,4 +126,115 @@ func TestTSVRoundTrip(t *testing.T) {
 	if q.Code != p.Code || q.Zone != p.Zone || *q.Lat != *p.Lat || *q.Developed != *p.Developed || q.Quality != p.Quality {
 		t.Errorf("round trip: %+v → %+v", p, q)
 	}
+}
+
+// What was typed is taken without Enter only when it cannot be anything else.
+func TestSearchSure(t *testing.T) {
+	ix := &Index{}
+	add := func(loc, kind string, codes ...string) {
+		for _, c := range codes {
+			ix.list = append(ix.list, Entry{ID: int64(len(ix.list) + 1), Code: c, Kind: kind, Location: loc, code: c, key: c})
+		}
+	}
+	add("منى", KindSign, "17/404", "17/40", "1/550", "15/50", "30/206", "2/112")
+	add("منى", KindWC, "302061", "311016", "3110165")
+	add("عرفات", KindSign, "17/404", "9/77", "2/1125")
+	for _, c := range []struct {
+		typed, first string
+		sure         bool
+	}{
+		{"17/404", "17/404", true},
+		{"17404", "17/404", true},  // no slash needed
+		{"1740", "17/40", false},   // 17/404 is still possible
+		{"17/40", "17/40", false},  // same
+		{"1550", "1/550", false},   // or 15/50
+		{"30206", "30/206", false}, // or toilet 302061
+		{"30/206", "30/206", true},
+		{"302061", "302061", true},
+		{"311016", "311016", false}, // or 3110165
+		{"3110165", "3110165", true},
+		{"404", "17/404", false}, // only the end of a number
+		{"2/112", "2/112", true}, // 2/1125 is in another place
+		{"9/77", "9/77", false},  // not in منى
+		{"2112", "2/112", true},
+	} {
+		got := ix.Search(c.typed, "منى", 12)
+		if len(got) == 0 {
+			t.Errorf("%s: nothing found", c.typed)
+			continue
+		}
+		if got[0].Code != c.first || got[0].Sure != c.sure {
+			t.Errorf("%s: first %s sure %v, want %s %v", c.typed, got[0].Code, got[0].Sure, c.first, c.sure)
+		}
+		if got[0].Sure && got[0].Location != "منى" {
+			t.Errorf("%s: sure of a place in %s", c.typed, got[0].Location)
+		}
+	}
+}
+
+func realIndex(t *testing.T) *Index {
+	t.Helper()
+	f, err := db.SeedFS.Open("seed/places.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	r := csv.NewReader(f)
+	r.Comma, r.FieldsPerRecord, r.LazyQuotes = '\t', -1, true
+	recs, err := r.ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ix := &Index{}
+	for i, rec := range recs[1:] {
+		p, err := Parse(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ix.list = append(ix.list, Entry{ID: int64(i + 1), Code: p.Code, Kind: p.Kind, Label: p.Label, Location: p.Location,
+			key: SearchKey(p), code: directory.Fold(p.Code), label: directory.Fold(p.Label)})
+	}
+	return ix
+}
+
+// A sign is taken as soon as nothing else fits, often before its last digit. The
+// form goes on reading the digits, so taking it early may never leave the wrong
+// place: whatever was taken and does not go on as typed is given back.
+func TestSearchSureEarly(t *testing.T) {
+	ix := realIndex(t)
+	for typed, want := range map[string]string{"402": "40/204", "40": "", "404": "", "17404": "17/404"} {
+		got := ix.Search(typed, "mina", 5)
+		if sure := len(got) > 0 && got[0].Sure; sure != (want != "") || sure && got[0].Code != want {
+			t.Errorf("%s: sure %v of %+v, want %q", typed, sure, got[:min(1, len(got))], want)
+		}
+	}
+	signs, early := 0, 0
+	for i, p := range ix.list {
+		n := signNumber(p.Code)
+		if p.Kind == KindWC {
+			n = p.Code
+		}
+		if n == "" || (p.Kind == KindWC && i%9 != 0) {
+			continue
+		}
+		if p.Kind == KindSign && p.Location == "mina" {
+			signs++
+		}
+		for k := startSign; k <= len(n); k++ {
+			got := ix.Search(n[:k], p.Location, 1)
+			if len(got) == 0 || !got[0].Sure || got[0].ID == p.ID {
+				if len(got) > 0 && got[0].Sure && p.Kind == KindSign && p.Location == "mina" && k < len(n) {
+					early++
+				}
+				if len(got) > 0 && got[0].Sure {
+					break
+				}
+				continue
+			}
+			if g := signNumber(got[0].Code); g == "" || strings.HasPrefix(g, n) {
+				t.Errorf("typing %s (%s, %s) stops at %q with %s", n, p.Code, p.Location, n[:k], got[0].Code)
+			}
+		}
+	}
+	t.Logf("signs in منى: %d, known before the last digit: %d", signs, early)
 }

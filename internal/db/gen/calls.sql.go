@@ -766,13 +766,15 @@ WHERE c.deleted_at IS NULL
        OR CAST(c.id AS TEXT) = ?6
        OR c.caller_code LIKE '%' || ?6 || '%'
        OR c.code LIKE '%' || ?6 || '%'
+       OR (c.code LIKE '%.%' AND replace(c.code, '.', '') = ?6)
        OR k.description LIKE '%' || ?6 || '%'
        OR c.site LIKE '%' || ?6 || '%'
-       OR c.place_code = ?6
+       OR c.place_code LIKE '%' || ?6 || '%'
+       OR (c.place_code LIKE '%/%' AND (replace(c.place_code, '/', '') = ?6 OR (length(?6) >= 4 AND replace(c.place_code, '/', '') LIKE ?6 || '%')))
        OR c.notes LIKE '%' || ?6 || '%'
        OR c.malik_ref = ?6
-       OR EXISTS (SELECT 1 FROM call_parties p WHERE p.call_id = c.id AND p.contact_code LIKE '%' || ?6 || '%')
-       OR EXISTS (SELECT 1 FROM call_events e WHERE e.call_id = c.id AND e.kind = 'note' AND e.detail LIKE '%' || ?6 || '%'))
+       OR c.id IN (SELECT p.call_id FROM call_parties p WHERE p.contact_code LIKE '%' || ?6 || '%')
+       OR c.id IN (SELECT e.call_id FROM call_events e WHERE e.kind = 'note' AND e.detail LIKE '%' || ?6 || '%'))
 ORDER BY c.called_at DESC, c.id DESC
 LIMIT ?7
 `

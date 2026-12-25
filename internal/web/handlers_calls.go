@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -114,6 +116,17 @@ func (s *Server) callSave(w http.ResponseWriter, r *http.Request) {
 		in.ID, _ = strconv.ParseInt(idStr, 10, 64)
 	}
 
+	if in.ID != 0 && in.Status == st.Saved["status"] {
+		// The status was not touched on this form: keep what a colleague may have
+		// set since it was opened, so that saving a note does not reopen the call.
+		if f, err := s.Calls.Get(r.Context(), in.ID); err == nil && f.Status != in.Status {
+			in.Status, in.StatusAt = f.Status, ""
+			if in.Outcome == "" {
+				in.Outcome = f.Outcome
+			}
+		}
+	}
+
 	id, err := s.Calls.Save(r.Context(), actor(r), in)
 	var fe calls.FieldErrors
 	switch {
@@ -164,6 +177,49 @@ func (s *Server) callSave(w http.ResponseWriter, r *http.Request) {
 	}
 	toast(w, "ok", fmt.Sprintf("تم حفظ التعديلات على النداء رقم %d", id))
 	render(w, r, http.StatusOK, views.CallForm(vm))
+}
+
+// callStatus closes a call from the open list, or takes that back. It answers
+// with a toast only: the lists refresh by themselves and the form is left alone.
+func (s *Server) callStatus(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	dup, _ := strconv.ParseInt(r.FormValue("duplicate_of"), 10, 64)
+	status, outcome := calls.StatusOpen, ""
+	switch r.FormValue("status") {
+	case calls.StatusClosed:
+		status, outcome = calls.StatusClosed, r.FormValue("outcome")
+	case calls.StatusInProgress:
+		status = calls.StatusInProgress
+	}
+	was, err := s.Calls.SetStatus(r.Context(), actor(r), id, status, outcome, dup)
+	var fe calls.FieldErrors
+	switch {
+	case errors.As(err, &fe):
+		why := fe[slices.Min(slices.Collect(maps.Keys(fe)))]
+		toast(w, "error", fmt.Sprintf("لم يُغلق النداء رقم %d: %s. افتحه وأكمله ثم أغلقه", id, why))
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		return
+	case errors.Is(err, calls.ErrNotFound):
+		http.Error(w, "النداء غير موجود", http.StatusNotFound)
+		return
+	case err != nil:
+		s.fail(w, err)
+		return
+	}
+	s.Hub.Publish(realtime.EventCalls)
+	switch {
+	case was == status:
+		toast(w, "info", fmt.Sprintf("سبق أن تغيّر النداء رقم %d", id))
+	case status != calls.StatusClosed:
+		toast(w, "ok", fmt.Sprintf("أُعيد فتح النداء رقم %d", id))
+	default:
+		msg := fmt.Sprintf("أُغلق النداء رقم %d", id)
+		if l := calls.OutcomeLabel(outcome); l != "" {
+			msg += ": " + l
+		}
+		toastUndo(w, "ok", msg, &statusUndo{ID: id, Status: was})
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // withPlace attaches the picked place's display data to the form state.

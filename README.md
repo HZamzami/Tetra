@@ -36,26 +36,29 @@ The host needs only Docker. Go, templ, sqlc, air and Tailwind live in the dev im
   - Times on saved calls can be corrected the same way; corrections are written to the audit log. A time before the call, in the future, or an arrival before its dispatch is refused.
 - **Call duration** (مدة المكالمة) is measured from the operator's first entry to the first save, and only for calls logged live.
 - **Call log = events.** Every save records structured events: received, status changes, party responses, station progress, code and risk changes, and operator notes. Notes can be edited only by their author. The Excel export and the print card render the events as text lines.
-- **Keyboard:** F2–F8 choose the call type; Enter moves to the next field; Ctrl+Enter saves; Alt+1–3 sets the مشعر; Alt+4–7 sets the risk; Alt+N starts a new call; `/` searches. Hold Alt to see the key tips.
+- **Keyboard:** F2–F8 choose the call type; Enter moves to the next field; Ctrl+Enter saves; Alt+1–3 sets the مشعر; Alt+4–7 sets the risk; Alt+N starts a new call; Alt+C closes one; Alt+M goes to the map and back; `/` searches. Hold Alt to see the key tips.
 - **AI** (field extraction, voice dictation) is off. `internal/ai` holds the interfaces. To add a provider, implement them and set `AI_PROVIDER` and `AI_API_KEY` on the server; keys never reach the browser.
 
 ## Entering calls fast
 
-A whole incident can be entered without the mouse. Enter moves to the next field, and the cursor returns to the caller after saving.
+A whole incident can be entered without the mouse. Enter moves to the next field, and the cursor returns to the caller after saving. The report below, a fire at شاخص 40/204, takes 11 presses: `س6` Enter, `113`, `1`, `402`, Enter. The last Enter records every linked station as called and saves.
+
+The caller, the code and the place are taken without Enter as soon as nothing else could match: `91` is 9.1, but `71` waits because 7.10 exists. Backspace straight after goes back to what was typed, and an Enter pressed out of habit is ignored.
 
 | Field | Type | Meaning |
 |---|---|---|
-| Caller | `س1` | سلامة 1. `ع` is عمليات كدانة |
+| Caller | `س6` | سلامة 6. `ط1` needs no Enter, since only one call-sign fits. `ع` is عمليات كدانة. With the keyboard left on English the same keys work: `s6` |
 | Requested | | Filled in with عمليات كدانة for incidents and requests; click ✕ to call someone else |
-| Code | `91` | 9.1 |
+| Code | `113` | 11.3, without Enter |
 | Level | `1`, `5`, `0` | ضعيف, متوسط, مرتفع; or the first letter |
-| Place | `17/404` | A hasty Enter takes it only when exactly one place has that number |
-| Times | Enter | Takes what the box offers: «الآن», or a time stamped with F9 |
+| Place | `17404` or `17/404` | Taken without Enter when no other place here has that number or a longer one. A sign is taken even before its number is complete once no other sign in this مشعر could follow: `402` is 40/204 in منى, and the digits left are ignored if typed. A hasty Enter takes it only when exactly one place has that number |
+| Times | Enter | Takes what the box offers: «الآن», or a time stamped with F9. A live report starts at «التحضير», and Enter there calls the stations and saves |
+| | `1642` in «التحضير» | A time before the call is taken as the time of the call, for a report written up later |
 | | `1642 43 1720` | A full time, then minutes only: `43` is the next :43. The row moves on by itself |
 | | `+3` · `-` | Three minutes later · it happened, time not known |
 | Outcome | `1`–`5` | As numbered on the buttons |
 
-**الجهات.** One Enter in «التحضير», or «تحضير الكل», records all the stations linked to the code as called at the same time. ✕ takes one off. Tap a station when it arrives (optional); tap again to undo. ⋯ names a unit. The linked stations are set per code in الإدارة.
+**الجهات.** Enter in «التحضير» of a live report records all the stations linked to the code as called and saves the report; «تحضير الكل» records them without saving. ✕ takes one off. Tap a station when it arrives (optional); tap again to undo. ⋯ names a unit. The linked stations are set per code in الإدارة.
 
 **مباشر.** A new call is live: each step gets the time it was entered. Giving the call a time more than five minutes back, or pressing «مباشر», marks it as written up later, and times are typed or left empty. A finished incident entered within ten minutes without a call time is asked about once: «هل حدث هذا كله الآن؟».
 
@@ -63,7 +66,15 @@ A whole incident can be entered without the mouse. Enter moves to the next field
 
 The minutes 00–23 need Enter or Space, because they could also start a full time such as `1720`.
 
+**Closing.** Tick the call in the open list and say how it ended: two clicks, or the tick and `1`–`5`. From the keyboard, Alt+C goes to the search: type the place (`17404`), Enter, then `1`–`5`. ↑ ↓ move to another call, Esc goes back. A call being written on the form is not touched. With a saved call on the form, Alt+C closes that one, together with any changes made to it. The toast offers «تراجع», which reopens the call; both steps stay in its log.
+
+**Open list.** Each row shows what, where, who called and for how long the call has been open, in red from three hours on (`LONG_MIN` in `app.js`; about half of last season's closings were logged within three hours). A call to عمليات كدانة shows only its caller. The search finds a place or a code with or without its slash or dot.
+
 **Shift handover.** The open list shows every shift's open calls; those left by an earlier shift are counted at the top and marked «وردية سابقة».
+
+## Map
+
+`/map` (الخريطة, Alt+M) draws منى, مزدلفة and عرفات as dots from the app's own places, with no map service, so it needs no internet. Each open call is a light at its place, red from three hours on. It turns green when the call is closed, then goes out. F fills the screen for a wall display. Alt+C closes the oldest call (again for the next one), then `1`–`5`. A place whose coordinates are missing or doubtful lights the middle of its block instead (`internal/places/chart.go`).
 
 ## Database and Power BI
 

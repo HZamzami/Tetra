@@ -758,8 +758,12 @@ func (s *Service) List(ctx context.Context, f ListFilter) ([]Call, error) {
 	if f.Limit == 0 {
 		f.Limit = 300
 	}
+	q := strings.TrimSpace(f.Q)
+	if n := directory.Fold(q); strings.Trim(n, "0123456789./") == "" {
+		q = n // ١٧/٤٠٤ = 17/404
+	}
 	rows, err := s.db.RQ.ListCallViews(ctx, gen.ListCallViewsParams{
-		Status: st, CallType: f.Type, OfficerID: f.OfficerID, DateFrom: f.DateFrom, DateTo: to, Q: strings.TrimSpace(f.Q), Lim: f.Limit,
+		Status: st, CallType: f.Type, OfficerID: f.OfficerID, DateFrom: f.DateFrom, DateTo: to, Q: q, Lim: f.Limit,
 	})
 	if err != nil {
 		return nil, err
