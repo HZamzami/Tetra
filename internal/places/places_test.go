@@ -238,3 +238,29 @@ func TestSearchSureEarly(t *testing.T) {
 	}
 	t.Logf("signs in منى: %d, known before the last digit: %d", signs, early)
 }
+
+// A sign typed in full without its slash comes before those that only end with
+// the number: 225 is 2/25 before 45/225.
+func TestSearchWholeSignFirst(t *testing.T) {
+	ix := realIndex(t)
+	for typed, want := range map[string]string{"225": "2/25", "188": "1/88", "2/25": "2/25", "404": "1/404"} {
+		if got := ix.Search(typed, "mina", 3); len(got) == 0 || got[0].Code != want {
+			t.Errorf("%s: got %+v, want %s first", typed, got, want)
+		}
+	}
+	signs, shared := 0, 0
+	for _, p := range ix.list {
+		n := signNumber(p.Code)
+		if p.Kind != KindSign || len(n) < startSign {
+			continue
+		}
+		signs++
+		got := ix.Search(n, p.Location, 1)
+		if len(got) == 0 || signNumber(got[0].Code) != n || got[0].Location != p.Location {
+			t.Errorf("%s in %s: got %+v", n, p.Location, got)
+		} else if got[0].ID != p.ID {
+			shared++ // 1/125 and 11/25 are typed alike; the list shows both
+		}
+	}
+	t.Logf("signs: %d, sharing their digits with another: %d", signs, shared)
+}

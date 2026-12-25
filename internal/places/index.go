@@ -251,6 +251,8 @@ func (ix *Index) Search(query, location string, limit int) []Entry {
 			s = 10
 		case bare && strings.HasPrefix(noSlash, q):
 			s = 11
+		case start && noSlash == q:
+			s = 12 // 225 is all of 2/25, and only the end of 45/225
 		case strings.HasSuffix(e.code, "/"+q):
 			s = 20
 		case start && strings.HasPrefix(noSlash, q):
